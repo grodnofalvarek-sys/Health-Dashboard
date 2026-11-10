@@ -58,6 +58,7 @@ export async function scanWorkspaceDocuments(rootDir = WORKSPACE_ROOT) {
       const id = `doc_${sha256Short(fullPath)}`;
       const relativePath = `${folderName}/${fileName}`;
 
+      let effectiveMeta = parsed;
       if (!parsed.isStandardName) {
         let extractedText = '';
         if (parsed.fileType === 'pdf') {
@@ -69,6 +70,14 @@ export async function scanWorkspaceDocuments(rootDir = WORKSPACE_ROOT) {
           }
         }
         const proposal = classifyDocumentByText(extractedText, fileName);
+        const simulated = parseDocumentFilename(folderName, proposal.proposedName);
+        effectiveMeta = {
+          ...simulated,
+          isStandardName: false,
+          fileName,
+          folder: folderName,
+          specialty: proposal.specialty ?? specialty,
+        };
         pendingRenames.push({
           id,
           currentFolder: folderName,
@@ -86,13 +95,13 @@ export async function scanWorkspaceDocuments(rootDir = WORKSPACE_ROOT) {
         path: relativePath,
         folder: folderName,
         fileName,
-        date: parsed.date ?? '2026-10-23',
-        specialty: parsed.specialty ?? specialty,
-        docType: parsed.docType,
-        clinic: parsed.clinic,
-        titleRu: parsed.titleRu,
-        markers: parsed.markers,
-        fileType: parsed.fileType,
+        date: effectiveMeta.date ?? '2026-10-23',
+        specialty: effectiveMeta.specialty ?? specialty,
+        docType: effectiveMeta.docType,
+        clinic: effectiveMeta.clinic,
+        titleRu: effectiveMeta.titleRu,
+        markers: effectiveMeta.markers,
+        fileType: effectiveMeta.fileType,
         sizeBytes: st.size,
         isStandardName: parsed.isStandardName,
       });
@@ -169,15 +178,15 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
     },
     {
       id: 'diag_ortho',
-      code: 'M65.85 / I83.9',
+      code: 'G57.8 / M65.85 / M79.66',
       specialty: 'ortho',
-      domain: 'Ортопедия и сосуды',
-      titleRu: 'Трохантерит / синовит левого бедра (M65.85 — на МРТ ТБС от 23.10.2026 структурной патологии нет); направление к сосудистому хирургу (I83.9)',
-      titleLt: 'Kairio klubo trochanteritas / sinovitas (M65.85 — 2026-10-23 MRT be žymesnių pakitimų); siuntimas kraujagyslių chirurgui (I83.9)',
-      status: 'МРТ ТБС выполнено (норма) · ожидается сосудистый хирург',
+      domain: 'Ортопедия, сосуды и неврология',
+      titleRu: 'Боль в левой нижней конечности (по ходу fascia lata) и ночные судороги: суставная (МРТ ТБС 23.10.2026) и сосудистая (УЗДГ вен IDEMUS 10.11.2026) патология исключена; подозрение на мононевропатию левой ноги (G57.8)',
+      titleLt: 'Kitos kojų mononeuropatijos (G57.8 įtariama) / M65.85 / M79.66: 2026-10-23 klubo MRT ir 2026-11-10 kraujagyslių chirurgo Duplex UG patologijos nerasta',
+      status: 'МРТ ТБС и УЗДГ вен — норма · направлен к неврологу (G57.8)',
       statusLevel: 'attention',
-      therapy: 'Симптоматическая терапия (НПВС при боли), плановая консультация сосудистого хирурга по направлению от 08.10.2026',
-      therapyLt: 'Simptominis gydymas (NVNU p.r.), planinė kraujagyslių chirurgo konsultacija',
+      therapy: 'Плановая консультация невролога (направление E027 от 10.11.2026, действует до 09.05.2027) и врача-реабилитолога (улучшение мышечного баланса)',
+      therapyLt: 'Gyd. neurologo konsultacija (siuntimas E027 nuo 2026-11-10 dėl G57.8), reabilitologo konsultacija, raumenų balanso gerinimas',
     },
   ];
 
@@ -617,36 +626,66 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
         'Abipus klubų sąnariuose skysčio nepadaugėję, subchondraliai pažeidimų nematyti. Labrum acetabulare aiškių plyšimų, paralabrinių cistų nematyti. Sausgyslėse ir raiščiuose žymesnių pažeidimų, plyšimų nematyti. Raumenyse, minkštuosiuose audiniuose struktūrinių MR pakitimų nematyti. Klubų bursose skysčio nepadaugėję. Išvada: Be žymesnių MR SI pakitimų.',
       docMatchRe: /2026-10-23_МРТ/,
     },
+    {
+      id: 'ev_2026_11_10_ortho_neuro',
+      date: '2026-11-10',
+      specialty: 'ortho',
+      episodeId: 'ep_ortho_2026',
+      kind: 'Повторный осмотр ортопеда и направление к неврологу',
+      titleRu: 'Повторная консультация ортопеда по результатам МРТ ТБС + направление к неврологу (G57.8)',
+      clinic: 'Больница Друскининкай (VšĮ Druskininkų ligoninė), ортопед-травматолог А. Сипавичюс',
+      findingsRu:
+        'Ортопед оценил результаты МРТ левого ТБС (выпота в суставах и вертельных сумках нет, суставная губа, сухожилия и мышцы без повреждений). Клинически сохраняется болезненность при внутренней ротации в области большого вертела с распространением по ходу широкой фасции бедра (fascia lata) от ягодицы до коленного сустава. Выдано направление E027 к неврологу с подозрением на мононевропатию нижней конечности (G57.8, действительно до 09.05.2027), рекомендованы консультация реабилитолога и коррекция мышечного баланса.',
+      findingsLt:
+        'MRT: Abipus klubų sąnariuose ir bursose skysčio nepadaugėję, labrum acetabulare, sausgyslėse, raiščiuose ir raumenyse struktūrinių MR pakitimų nematyti. Rekomendacijos: Neurologo konsultacijai (išduotas siuntimas E027 dėl G57.8 Kitos kojų mononeuropatijos, skausmas plintantis koja nuo sėdmens link kelio sąn.), raumenų balanso gerinimas, reabilitologo konsultacijai.',
+      docMatchRe: /2026-11-10_Ортопед|2026-11-10_Направление_Невролог|E025\s*\(29\)|E027\.pdf/,
+    },
+    {
+      id: 'ev_2026_11_10_vascular_idemus',
+      date: '2026-11-10',
+      specialty: 'cardio',
+      episodeId: 'ep_ortho_2026',
+      kind: 'Консультация сосудистого хирурга и УЗДГ вен',
+      titleRu: 'Консультация сосудистого хирурга и дуплексное сканирование вен (Duplex) — сосудистая патология исключена',
+      clinic: 'UAB «IDEMUS» (Алитус, Naujoji g. 48), сосудистый хирург Томас Мишкинис',
+      findingsRu:
+        'Обратился по направлению (I83.9), жалобы на ночные судороги (Mėšlungis naktimis) и боль в голени (M79.66). Объективно: кровообращение в нижних конечностях компенсировано, пульсация на стопах отчётливая. Дуплексное УЗДГ (Duplex): глубокие (GV) и поверхностные (PV) вены полностью проходимы, тромбов не выявлено. Рекомендованы консультация невролога и наблюдение семейного врача.',
+      findingsLt:
+        'Nusiskundimai: Mėšlungis naktimis. Būklės įvertinimas objektyviai: Kojų kraujotaka kompensuota, pulsai pėdose. Duplex - GV ir PV praeinamos, trombų nestebiu. Diagnozė: M79.66 Galūnės skausmas, blauzda. Rekomendacijos: Gyd. neurologo konsultacija, Šeimos gyd. priežiūra ir kontrolė.',
+      docMatchRe: /2026-11-10_Сосудистый_хирург|IDEMUS|E025\s*\(30\)/,
+    },
   ];
 
-  const clinicalEvents = rawEvents.map((ev) => {
-    const matchedDocs = documents.filter(
-      (d) => ev.docMatchRe?.test(d.fileName) || (d.specialty === ev.specialty && daysBetween(d.date, ev.date) <= 5),
-    );
-    return {
-      id: ev.id,
-      date: ev.date,
-      specialty: ev.specialty,
-      episodeId: ev.episodeId,
-      kind: ev.kind,
-      titleRu: ev.titleRu,
-      clinic: ev.clinic,
-      findingsRu: ev.findingsRu,
-      findingsLt: ev.findingsLt,
-      documentIds: matchedDocs.map((d) => d.id),
-      documentPaths: matchedDocs.map((d) => d.path),
-    };
-  });
+  const clinicalEvents = rawEvents
+    .map((ev) => {
+      const matchedDocs = documents.filter(
+        (d) => ev.docMatchRe?.test(d.fileName) || (d.specialty === ev.specialty && daysBetween(d.date, ev.date) <= 2),
+      );
+      return {
+        id: ev.id,
+        date: ev.date,
+        specialty: ev.specialty,
+        episodeId: ev.episodeId,
+        kind: ev.kind,
+        titleRu: ev.titleRu,
+        clinic: ev.clinic,
+        findingsRu: ev.findingsRu,
+        findingsLt: ev.findingsLt,
+        documentIds: matchedDocs.map((d) => d.id),
+        documentPaths: matchedDocs.map((d) => d.path),
+      };
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
 
   // 4. Клинические эпизоды (группировка связанных событий для хронологии)
   const episodes = [
     {
       id: 'ep_ortho_2026',
-      titleRu: 'Диагностика боли в левом бедре и ноге (октябрь 2026)',
+      titleRu: 'Диагностика боли в левом бедре и ноге (октябрь – ноябрь 2026)',
       specialty: 'ortho',
-      period: '10.2026',
+      period: '10.2026 – 11.2026',
       summary:
-        'Направления семейного врача (08.10) → рентген таза и колена без костной патологии (12.10) → осмотр ортопеда, диагноз трохантерит M65.85 (20.10) → МРТ левого ТБС без структурных изменений (23.10). Остаётся плановая консультация сосудистого хирурга.',
+        'Направления семейного врача (08.10) → рентген таза и колена без костной патологии (12.10) → осмотр ортопеда M65.85 (20.10) → МРТ левого ТБС без структурных изменений (23.10) → повторный осмотр ортопеда в Друскининкай и осмотр сосудистого хирурга с УЗДГ вен в UAB IDEMUS (10.11.2026: вены проходимы, кровоток компенсирован). Оба специалиста направили к неврологу (подозрение на мононевропатию G57.8).',
     },
     {
       id: 'ep_cardio_2024_2026',
@@ -788,26 +827,48 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
   // 6. План контрольных обследований и чекапов (формирует и блок «Требует внимания»)
   const followUps = [
     {
-      id: 'fu_vascular_2026',
-      titleRu: 'Консультация сосудистого хирурга (УЗДГ вен нижних конечностей)',
-      titleLt: 'Kraujagyslių chirurgo konsultacija (kojų venų dvigubas skenavimas)',
-      specialty: 'cardio',
-      dueDate: '2026-11-15',
-      dueLabel: 'Ноябрь 2026 (открытое направление от 08.10.2026)',
+      id: 'fu_neuro_2026',
+      titleRu: 'Консультация врача-невролога (по направлению E027 от 10.11.2026, G57.8)',
+      titleLt: 'Gydytojo neurologo konsultacija (pagal E027 siuntimą nuo 2026-11-10 dėl G57.8)',
+      specialty: 'ortho',
+      dueDate: '2026-11-25',
+      dueLabel: 'Ноябрь–декабрь 2026 (направление E027 действительно до 09.05.2027)',
       status: 'pending',
       priority: 'high',
-      source: 'Направление семейного врача К. Юшка от 08.10.2026 (I83.9, боль в левой ноге)',
+      source: 'Направление ортопеда А. Сипавичюса (Друскининкай) и рекомендация сосудистого хирурга Т. Мишкиниса (IDEMUS) от 10.11.2026',
+    },
+    {
+      id: 'fu_rehab_2026',
+      titleRu: 'Консультация врача-реабилитолога (ФМР) и коррекция мышечного баланса',
+      titleLt: 'FMR gydytojo (reabilitologo) konsultacija, raumenų balanso gerinimas',
+      specialty: 'ortho',
+      dueDate: '2026-12-05',
+      dueLabel: 'Ноябрь–декабрь 2026 (после консультации ортопеда от 10.11.2026)',
+      status: 'pending',
+      priority: 'medium',
+      source: 'Рекомендация ортопеда-травматолога А. Сипавичюса от 10.11.2026',
+    },
+    {
+      id: 'fu_vascular_2026',
+      titleRu: 'Консультация сосудистого хирурга и УЗДГ вен (выполнено 10.11.2026 — норма)',
+      titleLt: 'Kraujagyslių chirurgo konsultacija ir Duplex UG (atlikta 2026-11-10 — be patologijos)',
+      specialty: 'cardio',
+      dueDate: '2026-11-10',
+      dueLabel: 'Выполнено 10.11.2026 в UAB IDEMUS: вены проходимы, кровоток компенсирован',
+      status: 'done',
+      priority: 'medium',
+      source: 'Протокол сосудистого хирурга Т. Мишкиниса (UAB IDEMUS Алитус) от 10.11.2026',
     },
     {
       id: 'fu_ortho_followup',
-      titleRu: 'Повторная оценка у ортопеда / семейного врача после МРТ левого ТБС',
-      titleLt: 'Ortopedo / šeimos gydytojo įvertinimas po kairio klubo MRT',
+      titleRu: 'Повторная оценка у ортопеда после МРТ левого ТБС (выполнено 10.11.2026)',
+      titleLt: 'Pakartotinė ortopedo konsultacija po kairio klubo MRT (atlikta 2026-11-10)',
       specialty: 'ortho',
-      dueDate: '2026-11-20',
-      dueLabel: 'Ноябрь 2026 (МРТ от 23.10.2026 выполнено — без патологии сустава)',
-      status: 'pending',
+      dueDate: '2026-11-10',
+      dueLabel: 'Выполнено 10.11.2026 в Друскининкай: выдано направление к неврологу (G57.8)',
+      status: 'done',
       priority: 'medium',
-      source: 'Консультация ортопеда А. Сипавичюса от 20.10.2026 («kontrolė po tyrimo»)',
+      source: 'Протокол ортопеда А. Сипавичюса (Друскининкай) от 10.11.2026',
     },
     {
       id: 'fu_psa_2026',
@@ -869,33 +930,61 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
   // 7. Шаблоны «Карточка визита к врачу» (RU + LT, проверенные по реальным выпискам)
   const visitTemplates = [
     {
+      id: 'visit_neuro',
+      specialistRu: 'Невролог',
+      specialistLt: 'Gydytojas neurologas',
+      specialty: 'ortho',
+      reasonRu: 'Боль в левой нижней конечности (от области ягодицы и большого вертела по ходу fascia lata до колена) и ночные судороги. Направление E027 от 10.11.2026 (подозрение на G57.8 — мононевропатия нижней конечности).',
+      reasonLt: 'Skausmas, plintantis kairia koja nuo sėdmens ir didžiojo gumburo srities pagal fascia lata eigą link kelio sąnario, bei naktinis mėšlungis. Siuntimas E027 nuo 2026-11-10 (įtariama G57.8 Kitos kojų mononeuropatijos).',
+      keyFactsRu: [
+        'МРТ левого тазобедренного сустава (23.10.2026, Affidea Alytus, 1.5T): суставные щели, вертлужная губа (labrum), сухожилия, мышцы и вертельные бурсы без патологии (Be žymesnių MR SI pakitimų).',
+        'Рентген таза и левого колена стоя (12.10.2026, Каунас): без костной патологии, суставные щели сохранены.',
+        'Осмотр ортопеда-травматолога (10.11.2026, Друскининкай, А. Сипавичюс): болезненность при внутренней ротации в области большого вертела с иррадиацией дистально по ходу fascia lata; направлен к неврологу (G57.8) и реабилитологу.',
+        'Осмотр сосудистого хирурга + УЗДГ вен (10.11.2026, UAB IDEMUS Алитус, Т. Мишкинис): кровообращение ног компенсировано, пульсы на стопах сохранены; дуплекс — глубокие и поверхностные вены проходимы, тромбов нет. Также рекомендована консультация невролога.',
+      ],
+      keyFactsLt: [
+        '2026-10-23 Kairio klubo MRT (Affidea Alytus): Abipus klubų sąnariuose ir bursose skysčio nepadaugėję, labrum acetabulare, sausgyslėse ir raumenyse struktūrinių MR pakitimų nematyti.',
+        '2026-10-12 Dubens ir kairio kelio rentgenogramos: be kaulinės rentgenologinės patologijos.',
+        '2026-11-10 Ortopedas traumatologas (A. Sipavičius, Druskininkai): ribota vidinė rotacija skausminga didžiojo gumburo srityje, plinta šlaunimi distalyn pagal fascia lata eigą. Išduotas siuntimas neurologui (G57.8).',
+        '2026-11-10 Kraujagyslių chirurgas (T. Miškinis, UAB IDEMUS Alytus): kojų kraujotaka kompensuota, pulsai pėdose. Duplex - GV ir PV praeinamos, trombų nestebima. Rekomenduota gyd. neurologo konsultacija.',
+      ],
+      questionsRu: [
+        'Связан ли болевой синдром по наружно-задней поверхности бедра и ночные судороги с пояснично-крестцовой радикулопатией (L4–L5–S1) или компрессионной мононевропатией (n. cutaneus femoris lateralis / n. ischiadicus, G57.8)?',
+        'Показано ли проведение МРТ пояснично-крестцового отдела позвоночника или электронейромиографии (ЭНМГ) нижних конечностей?',
+        'Какая медикаментозная и реабилитационная схема (нейротропная терапия, миорелаксанты, физиотерапия, ЛФК) оптимальна?',
+      ],
+      questionsLt: [
+        'Ar skausmas, plintantis nuo sėdmens iki kelio sąnario, ir naktinis mėšlungis yra susiję su juosmeninės-kryžmeninės stuburo dalies radikulopatija (L4–S1) ar periferine mononeuropatija (G57.8)?',
+        'Ar tikslinga atlikti juosmeninės stuburo dalies MRT ar elektroneuromiografiją (ENMG)?',
+        'Koks medikamentinis gydymas ir reabilitacijos (kineziterapijos) planas rekomenduojamas?',
+      ],
+    },
+    {
       id: 'visit_vascular',
       specialistRu: 'Сосудистый хирург',
       specialistLt: 'Kraujagyslių chirurgas',
       specialty: 'cardio',
-      reasonRu: 'Боль в левой нижней конечности (бедро/голень), исключение венозной/артериальной патологии (направление от 08.10.2026, I83.9).',
-      reasonLt: 'Kairės kojos (šlaunies / blauzdos) skausmas. Siuntimas išduotas 2026-10-08 (I83.9 įtariama kojų venų varikozė).',
+      reasonRu: 'Консультация выполнена 10.11.2026 в UAB «IDEMUS» (Алитус): артериальная и венозная патология нижних конечностей исключена.',
+      reasonLt: 'Konsultacija atlikta 2026-11-10 UAB „IDEMUS“ (Alytus): kojų arterinė ir veninė patologija atmesta.',
       keyFactsRu: [
-        'МРТ левого тазобедренного сустава (23.10.2026, Affidea) и рентген таза/левого колена (12.10.2026): без костной и суставной патологии, бурсы без выпота.',
+        'Осмотр сосудистого хирурга Т. Мишкиниса (10.11.2026, UAB IDEMUS): кровообращение нижних конечностей компенсировано, пульсы на стопах сохранены. Дуплексное УЗДГ (Duplex): глубокие и поверхностные вены проходимы, тромбов нет.',
+        'МРТ левого тазобедренного сустава (23.10.2026, Affidea) и рентген таза/левого колена (12.10.2026): без костной и суставной патологии.',
         'УЗИ брахиоцефальных артерий (05.05.2026): бляшки в каротидных бифуркациях (справа 15 %, слева 20 %).',
-        'КТ-коронарография (09.03.2026): CAC Agatston 288, CAD-RADS 2/P2 (стенозы до 25–49 %).',
-        'ЛПНП снижен с 4.06 до 1.95 ммоль/л на Аторвастатине 10 мг; ApoB 0.72 г/л.',
+        'КТ-коронарография (09.03.2026): CAC Agatston 288, CAD-RADS 2/P2. ЛПНП снижен до 1.95 ммоль/л на Аторвастатине 10 мг.',
       ],
       keyFactsLt: [
-        '2026-10-23 Kairio klubo MRT (Affidea) ir 2026-10-12 klubų bei kairio kelio rentgenogramos: be žymesnių MR SI ir kaulinių pakitimų, bursose skysčio nepadaugėję.',
-        '2026-05-05 Kaklo kraujagyslių UG: aterosklerotinės plokštelės miego arterijų bifurkacijose (deš. 15 %, kair. 20 %).',
-        '2026-03-09 Širdies VA KT angiografija: Agatston 288, CAD-RADS 2/P2 (stenozės 25–49 %).',
-        'MTL-C sumažėjo nuo 4,06 iki 1,95 mmol/l vartojant Atorvastatiną 10 mg; ApoB 0,72 g/l.',
+        '2026-11-10 Kraujagyslių chirurgas T. Miškinis (UAB IDEMUS): Kojų kraujotaka kompensuota, pulsai pėdose. Duplex - GV ir PV praeinamos, trombų nestebiu. Rekomenduota neurologo konsultacija.',
+        '2026-10-23 Kairio klubo MRT (Affidea) ir 2026-10-12 rentgenogramos: be žymesnių MR SI ir kaulinių pakitimų.',
+        '2026-05-05 Kaklo kraujagyslių UG: plokštelės miego arterijų bifurkacijose (deš. 15 %, kair. 20 %).',
+        '2026-03-09 Širdies VA KT: Agatston 288, CAD-RADS 2/P2. MTL-C 1,95 mmol/l (Atorvastatinas 10 mg).',
       ],
       questionsRu: [
-        'Связана ли боль в левой ноге с венозной недостаточностью (варикозом) или артериальным кровотоком?',
-        'Показано ли дуплексное сканирование (УЗДГ) артерий и вен нижних конечностей?',
-        'Нужен ли компрессионный трикотаж или венотоники?',
+        'Требуется ли плановый УЗДГ-контроль вен нижних конечностей через 1–2 года?',
+        'Показан ли профилактический компрессионный трикотаж при длительных переездах или перелётах?',
       ],
       questionsLt: [
-        'Ar kairės kojos skausmas yra susijęs su venų nepakankamumu ar arterinės kraujotakos sutrikimu?',
-        'Ar tikslinga atlikti kojų venų ir arterijų dvigubą ultragarsinį skenavimą (UG)?',
-        'Ar rekomenduojama kompresinė terapija ar venotonikai?',
+        'Ar reikalinga planinė kojų kraujagyslių UG kontrolė po 1–2 metų?',
+        'Ar rekomenduojama profilaktinė kompresinė terapija ilgų kelionių metu?',
       ],
     },
     {
@@ -903,27 +992,25 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
       specialistRu: 'Ортопед-травматолог',
       specialistLt: 'Ortopedas traumatologas',
       specialty: 'ortho',
-      reasonRu: 'Повторная консультация с результатом МРТ левого тазобедренного сустава от 23.10.2026 (диагноз при направлении: M65.85 трохантерит / синовит).',
-      reasonLt: 'Pakartotinė konsultacija po 2026-10-23 atlikto kairio klubo MRT tyrimo (diagnozė M65.85 — trochanteritas / sinovitas).',
+      reasonRu: 'Повторная консультация выполнена 10.11.2026 (Друскининкай, А. Сипавичюс): по данным МРТ ТБС патология сустава исключена, выдано направление к неврологу (G57.8) и реабилитологу.',
+      reasonLt: 'Pakartotinė konsultacija atlikta 2026-11-10 (Druskininkų ligoninė, A. Sipavičius): klubo sąnario patologija atmesta, išduotas siuntimas neurologui (G57.8) ir reabilitologui.',
       keyFactsRu: [
-        'МРТ левого ТБС (23.10.2026, Affidea Alytus, 1.5T): в суставах и вертельных бурсах жидкости не увеличено, субхондральных повреждений нет, labrum acetabulare, сухожилия и мышцы без повреждений. Заключение: Be žymesnių MR SI pakitimų.',
+        'Повторный осмотр ортопеда (10.11.2026): оценено МРТ левого ТБС — выпота в суставах и бурсах нет, labrum, сухожилия и мышцы интактны. Рекомендованы консультация невролога, реабилитолога и улучшение мышечного баланса.',
+        'МРТ левого ТБС (23.10.2026, Affidea Alytus, 1.5T): Be žymesnių MR SI pakitimų.',
         'Рентген таза и левого колена стоя (12.10.2026, Каунас): суставные щели сохранены, без костной патологии.',
-        'Клинически (20.10.2026): болезненность в области большого вертела с иррадиацией по fascia lata.',
       ],
       keyFactsLt: [
-        '2026-10-23 Kairio klubo MRT (Affidea Alytus): Abipus klubų sąnariuose ir bursose skysčio nepadaugėję, labrum acetabulare, sausgyslėse, raiščiuose ir raumenyse struktūrinių MR pakitimų nematyti. Išvada: Be žymesnių MR SI pakitimų.',
-        '2026-10-12 Dubens ir kairio kelio rentgenogramos: sąnarinių tarpų aukščiai nepakitę, be kaulinės patologijos.',
-        '2026-10-20 Objektyviai: ribota vidinė rotacija skausminga didžiojo gumburo srityje, plinta pagal fascia lata eigą.',
+        '2026-11-10 Ortopedo įvertinimas po MRT: sąnariuose ir bursose skysčio nepadaugėję, struktūrinių MR pakitimų nematyti. Nukreiptas neurologo ir reabilitologo konsultacijai, raumenų balanso gerinimui.',
+        '2026-10-23 Kairio klubo MRT (Affidea Alytus): Be žymesnių MR SI pakitimų.',
+        '2026-10-12 Dubens ir kairio kelio rentgenogramos: sąnarinių tarpų aukščiai nepakitę.',
       ],
       questionsRu: [
-        'С учётом нормальной картины МРТ ТБС, является ли болевой синдром проявлением миофасциального синдрома широкой фасции бедра (iliotibial band) или пояснично-крестцового отдела позвоночника?',
-        'Какие упражнения ЛФК / кинезитерапии показаны для разгрузки области большого вертела?',
-        'Нужна ли физиотерапия (УВТ, магнитотерапия) или локальная терапия?',
+        'Какие упражнения для улучшения мышечного баланса тазового пояса и растяжки широкой фасции бедра (fascia lata) включить в ежедневную гимнастику?',
+        'Какие процедуры у врача-реабилитолога (ФМР) наиболее эффективны при данном синдроме?',
       ],
       questionsLt: [
-        'Atsižvelgiant į tai, kad klubo MRT pakitimų nerasta, ar skausmas susijęs su fascia lata miofasciniu sindromu ar juosmeninės stuburo dalies patologija?',
-        'Kokie kineziterapijos ir tempimo pratimai rekomenduojami?',
-        'Ar tikslinga fizioterapija (smūginė banga, magnetoterapija)?',
+        'Kokie kineziterapijos pratimai raumenų balansui ir fascia lata tempimui rekomenduojami kasdieniam atlikimui?',
+        'Kokios FMR (reabilitacijos) procedūros būtų efektyviausios?',
       ],
     },
     {

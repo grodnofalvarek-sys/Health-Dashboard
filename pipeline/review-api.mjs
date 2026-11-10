@@ -32,6 +32,29 @@ function appendRenameLog(entry) {
   writeFileSync(RENAME_LOG_PATH, JSON.stringify(log, null, 2), 'utf8');
 }
 
+async function safeRenameWithRetry(src, dst, displayFileName) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      renameSync(src, dst);
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES')) {
+        await new Promise((r) => setTimeout(r, 200));
+        continue;
+      }
+      throw err;
+    }
+  }
+  if (lastErr && (lastErr.code === 'EBUSY' || lastErr.code === 'EPERM' || lastErr.code === 'EACCES')) {
+    throw new Error(
+      `Файл «${displayFileName}» сейчас открыт в другой программе (например, в Adobe Acrobat Reader или в панели предпросмотра Проводника Windows). Закройте этот PDF-документ и нажмите «Подтвердить и переименовать» ещё раз.`,
+    );
+  }
+  throw lastErr;
+}
+
 /**
  * Переименовывает и/или перемещает файл по подтверждённому предложению и записывает в журнал для возможного отката.
  */
@@ -53,7 +76,7 @@ export async function applyConfirmedRename({ currentFolder, currentName, newFold
     throw new Error(`Файл с таким именем уже существует: ${newFolder}/${newName}`);
   }
 
-  renameSync(src, dst);
+  await safeRenameWithRetry(src, dst, currentName);
   appendRenameLog({
     timestamp: new Date().toISOString(),
     fromFolder: currentFolder,
@@ -77,7 +100,7 @@ export async function undoLastRename() {
   if (!existsSync(src)) {
     throw new Error(`Файл для отката не найден: ${last.toFolder}/${last.toName}`);
   }
-  renameSync(src, dst);
+  await safeRenameWithRetry(src, dst, last.toName);
   writeFileSync(RENAME_LOG_PATH, JSON.stringify(log, null, 2), 'utf8');
   return saveHealthDatabase(WORKSPACE_ROOT);
 }

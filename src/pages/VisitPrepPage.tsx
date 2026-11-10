@@ -16,7 +16,7 @@ import { getSpecialty } from '../config/specialties';
 
 export default function VisitPrepPage() {
   const { db } = useHealthData();
-  const [selectedId, setSelectedId] = useState<string>('visit-vascular');
+  const [selectedId, setSelectedId] = useState<string>('visit_neuro');
   const [langMode, setLangMode] = useState<'both' | 'lt' | 'ru'>('both');
   const [doctorScreenMode, setDoctorScreenMode] = useState(false);
   const [copiedLang, setCopiedLang] = useState<'lt' | 'ru' | null>(null);

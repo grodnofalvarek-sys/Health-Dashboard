@@ -439,13 +439,13 @@ export default function SpecialtiesPage() {
         <div className="space-y-5">
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Диагностический маршрут: боль в левой нижней конечности (Октябрь 2026)
+              Диагностический маршрут: боль в левой нижней конечности (Октябрь–Ноябрь 2026)
             </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Последовательное исключение костной и суставной патологии левого ТБС и колена
+              Последовательное исключение костно-суставной и сосудистой патологии → переход к неврологическому этапу
             </p>
 
-            <div className="mt-5 grid gap-3.5 md:grid-cols-5">
+            <div className="mt-5 grid gap-3.5 md:grid-cols-3 lg:grid-cols-6">
               {[
                 {
                   date: '08.10.2026',
@@ -472,9 +472,15 @@ export default function SpecialtiesPage() {
                   done: true,
                 },
                 {
+                  date: '10.11.2026',
+                  title: '5. Сосудистый хирург + Ортопед ✓',
+                  desc: 'UAB IDEMUS (Алитус): пульсация на стопах сохранена, УЗДГ глубоких и поверхностных вен без тромбоза. Повторный осмотр ортопеда по МРТ.',
+                  done: true,
+                },
+                {
                   date: 'Следующий шаг',
-                  title: '5. Сосудистый хирург',
-                  desc: 'УЗДГ артерий и вен нижних конечностей по уже имеющемуся направлению E027.',
+                  title: '6. Невролог (G57.8) и Реабилитолог',
+                  desc: 'Выдано направление E027 к неврологу (подозрение на мононевропатию левой ноги G57.8, боль от ягодицы по fascia lata до колена + ночные судороги).',
                   done: false,
                 },
               ].map((step) => (

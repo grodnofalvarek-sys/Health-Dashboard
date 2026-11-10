@@ -20,13 +20,14 @@ const STANDARD_NAME_RE = /^(\d{4}-\d{2}-\d{2})_(.+)\.(pdf|jpe?g|png)$/i;
 
 /** Известные клиники/лаборатории в названиях файлов. */
 const KNOWN_CLINICS = [
+  { match: /IDEMUS_Алитус|IDEMUS/i, label: 'IDEMUS Алитус' },
   { match: /InMedica/i, label: 'InMedica' },
   { match: /Kardiolita/i, label: 'Kardiolita' },
   { match: /Meliva/i, label: 'Meliva' },
   { match: /Anteja|Antėja/i, label: 'Antėja' },
   { match: /Helix/i, label: 'Helix Гродно' },
   { match: /Affidea/i, label: 'Affidea Алитус' },
-  { match: /Grand_SPA_Lietuva/i, label: 'Grand SPA Lietuva' },
+  { match: /Grand_SPA_Lietuva|Grand-SPA/i, label: 'Grand SPA Lietuva' },
   { match: /Santaros_klinikos/i, label: 'Santaros klinikos' },
   { match: /Гродно_ЛОДЭ|ЛОДЭ/i, label: 'ЛОДЭ Гродно' },
   { match: /Гродно_УК/i, label: 'Гродненская УК' },
@@ -37,7 +38,7 @@ const KNOWN_CLINICS = [
 
 /** Определение типа документа по ключевым словам в имени файла. */
 const DOC_TYPE_RULES = [
-  { match: /^Анализ_|Комплексный_анализ|Липидограмма|Расширенная_липидограмма|Общий_анализ_мочи/i, docType: 'Анализ' },
+  { match: /^Анализ_|Комплексный_анализ|Липидограмма|Расширенная_липидограмма|Общий_анализ_мочи|Посев_/i, docType: 'Анализ' },
   { match: /^КТ_|Коронарография/i, docType: 'КТ' },
   { match: /^МРТ_|_МРТ_/i, docType: 'МРТ' },
   { match: /^УЗИ_|_УЗИ_/i, docType: 'УЗИ' },
@@ -48,21 +49,26 @@ const DOC_TYPE_RULES = [
   { match: /^Направление_/i, docType: 'Направление' },
   { match: /^Рецепт_/i, docType: 'Рецепт' },
   { match: /^Вакцинация_/i, docType: 'Вакцинация' },
-  { match: /^Выписка_/i, docType: 'Выписка' },
-  { match: /Кардиолог|Уролог|Гастроэнтеролог|Ортопед|Семейный_врач/i, docType: 'Консультация' },
+  { match: /^Выписка_|^Санаторная_/i, docType: 'Выписка' },
+  {
+    match: /Кардиолог|Сосудистый_хирург|Уролог|Гастроэнтеролог|Ортопед|Невролог|Семейный_врач|Консультация/i,
+    docType: 'Консультация',
+  },
 ];
 
-/** Извлечение встроенных маркеров из имени файла (ПСА-7.015, CAC-288, CAD-RADS-2, PIRADS-2, СРБ-190, Доза-1). */
+/** Извлечение встроенных маркеров из имени файла (ПСА-7.015, CAC-288, CAD-RADS-2, PIRADS-2, СРБ-190, Доза-1, G57.8). */
 export function extractMarkersFromName(stem) {
   const markers = [];
   const patterns = [
-    { re: /ПСА-(\d+(?:[.,]\d+)?)/i, label: (m) => `ПСА ${m[1]}` },
-    { re: /СРБ-(\d+(?:[.,]\d+)?)/i, label: (m) => `СРБ ${m[1]}` },
-    { re: /CAC-(\d+)/i, label: (m) => `CAC ${m[1]}` },
-    { re: /CAD-RADS-(\d+)/i, label: (m) => `CAD-RADS ${m[1]}` },
-    { re: /PIRADS-(\d+)/i, label: (m) => `PI-RADS ${m[1]}` },
+    { re: /ПСА[-_]?(\d+(?:[.,]\d+)?)/i, label: (m) => `ПСА ${m[1]}` },
+    { re: /СРБ[-_]?(\d+(?:[.,]\d+)?)/i, label: (m) => `СРБ ${m[1]}` },
+    { re: /CAC[-_]?(\d+)/i, label: (m) => `CAC ${m[1]}` },
+    { re: /CAD-RADS[-_]?(\d+)/i, label: (m) => `CAD-RADS ${m[1]}` },
+    { re: /PI-?RADS[-_]?(\d+)/i, label: (m) => `PI-RADS ${m[1]}` },
     { re: /SCORE2/i, label: () => 'SCORE2' },
-    { re: /Доза-(\d+)/i, label: (m) => `Доза ${m[1]}` },
+    { re: /Доза[-_]?(\d+)/i, label: (m) => `Доза ${m[1]}` },
+    { re: /УЗДГ/i, label: () => 'УЗДГ вен' },
+    { re: /\b([A-Z]\d{2}\.\d)\b/, label: (m) => m[1] },
   ];
   for (const p of patterns) {
     const m = stem.match(p.re);
@@ -117,7 +123,7 @@ export function parseDocumentFilename(folderName, fileName) {
   const markers = extractMarkersFromName(rest);
   const humanTitle = rest
     .replace(/_/g, ' ')
-    .replace(/\b(InMedica|Kardiolita|Meliva|Anteja|Helix|Affidea)\b/g, '($1)')
+    .replace(/\b(IDEMUS|InMedica|Kardiolita|Meliva|Anteja|Helix|Affidea)\b/g, '($1)')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -136,6 +142,60 @@ export function parseDocumentFilename(folderName, fileName) {
 }
 
 /**
+ * Определяет клинику по шапке документа и блоку "Darbo vieta" / "Dokumentą pateikė",
+ * игнорируя строку "Atvyko pagal siuntimą" (чтобы клиника направившего врача не перебивала клинику приёма).
+ */
+function detectClinicSlug(norm) {
+  // Удаляем блок "Atvyko pagal siuntimą ... ", где часто указана поликлиника семейного врача
+  const cleaned = norm.replace(/Atvyko pagal siuntimą[\s\S]{0,220}?(?=3\.\s*Medicininiai|$)/i, '');
+  const headerAndWork = [
+    cleaned.slice(0, 350),
+    cleaned.match(/Dokumentą pateikė:[\s\S]{0,350}/i)?.[0] ?? '',
+    cleaned.match(/Darbo vieta:[\s\S]{0,350}/i)?.[0] ?? '',
+  ].join('\n');
+
+  const scope = headerAndWork || cleaned;
+
+  if (/IDEMUS/i.test(scope)) {
+    return /Alyt(?:us|aus)/i.test(scope) ? 'IDEMUS_Алитус' : 'IDEMUS';
+  }
+  if (/Affidea/i.test(scope)) {
+    return /Alytus/i.test(scope) ? 'Affidea_Алитус' : 'Affidea';
+  }
+  if (/Druskininkų ligoninė/i.test(scope)) {
+    return 'Друскининкай';
+  }
+  if (/Kardiolita/i.test(scope)) {
+    return 'Kardiolita';
+  }
+  if (/Meliva laboratorija|Meliva/i.test(scope)) {
+    return 'Meliva';
+  }
+  if (/ANTĖJA|kraujotyrimai\.lt/i.test(scope)) {
+    return 'Anteja';
+  }
+  if (/Хеликс|HELIX/i.test(scope)) {
+    return 'Гродно_Helix';
+  }
+  if (/Grand SPA Lietuva/i.test(scope)) {
+    return 'Grand_SPA_Lietuva';
+  }
+  if (/Santaros klinikos/i.test(scope)) {
+    return 'Santaros_klinikos';
+  }
+  if (/Kauno miesto poliklinika/i.test(scope)) {
+    return 'Каунас';
+  }
+  if (/InMedica/i.test(scope)) {
+    return 'InMedica';
+  }
+  if (/S\.\s*Kudirkos ligoninė|Alytaus poliklinika/i.test(scope)) {
+    return 'Алитус';
+  }
+  return 'Алитус';
+}
+
+/**
  * Классифицирует непереименованный документ по его извлечённому тексту
  * и предлагает унифицированное имя и целевую папку.
  * @param {string} text текст документа
@@ -146,7 +206,7 @@ export function classifyDocumentByText(text, originalFileName = 'document.pdf') 
   const ext = extMatch ? extMatch[1].toLowerCase() : 'pdf';
   const norm = text || '';
 
-  // 1. Извлечение даты исследования / визита / заказа
+  // 1. Извлечение даты исследования / визита / направления / заказа
   const datePatterns = [
     /Tyrimo data(?:\s+ir\s+laikas)?:\s*(\d{4}-\d{2}-\d{2})/i,
     /Ambulatorinės gydymo paslaugos suteikimas[^,\n]*,\s*data\s+(\d{4}-\d{2}-\d{2})/i,
@@ -165,38 +225,65 @@ export function classifyDocumentByText(text, originalFileName = 'document.pdf') 
     }
   }
 
-  // 2. Определение клиники и города
-  let clinicSlug = 'Алитус';
-  if (/Affidea/i.test(norm)) {
-    clinicSlug = /Alytus/i.test(norm) ? 'Affidea_Алитус' : 'Affidea';
-  } else if (/Kardiolita/i.test(norm)) {
-    clinicSlug = 'Kardiolita';
-  } else if (/Meliva laboratorija/i.test(norm)) {
-    clinicSlug = 'Meliva';
-  } else if (/ANTĖJA|kraujotyrimai\.lt/i.test(norm)) {
-    clinicSlug = 'Anteja';
-  } else if (/Хеликс|HELIX/i.test(norm)) {
-    clinicSlug = 'Гродно_Helix';
-  } else if (/Grand SPA Lietuva/i.test(norm)) {
-    clinicSlug = 'Grand_SPA_Lietuva';
-  } else if (/Santaros klinikos/i.test(norm)) {
-    clinicSlug = 'Santaros_klinikos';
-  } else if (/Kauno miesto poliklinika/i.test(norm)) {
-    clinicSlug = 'Каунас';
-  } else if (/Druskininkų ligoninė/i.test(norm)) {
-    clinicSlug = 'Друскининкай';
-  } else if (/InMedica/i.test(norm)) {
-    clinicSlug = 'InMedica';
-  } else if (/S\.\s*Kudirkos ligoninė|Alytaus poliklinika/i.test(norm)) {
-    clinicSlug = 'Алитус';
-  }
+  // 2. Определение клиники и города (по шапке и месту работы врача, а не по направившему учреждению)
+  let clinicSlug = detectClinicSlug(norm);
 
-  // 3. Определение типа исследования и направления по медицинским маркерам текста
+  // 3. Определение типа документа и направления медицины
   let specialty = 'prev';
   let slug = 'Документ_Описание';
   let confidence = 'medium';
 
-  if (/Klubo\s*\(Kairio\)\s*magnetinio rezonanso tomografija|Dubens magnetinis rezonansas/i.test(norm)) {
+  const isReferralE027 =
+    /E027\.\s*MEDICINOS DOKUMENTŲ IŠRAŠAS\s*\/\s*SIUNTIMAS|Siuntimo konsultuoti,\s*tirti ir gydyti skyrimas/i.test(
+      norm,
+    ) || /Siuntimas/i.test(originalFileName);
+
+  const isConsultationE025 =
+    /E025\.\s*AMBULATORINIO APSILANKYMO APRAŠYMAS/i.test(norm) || /E025/i.test(originalFileName);
+
+  // А) Сначала проверяем форму E027 (Направление / Siuntimas) — смотрим, К КОМУ направляют!
+  if (isReferralE027) {
+    const targetBlock =
+      norm.match(/Siuntimo konsultuoti,\s*tirti ir gydyti skyrimas,\s*([^\n]+)/i)?.[1] ??
+      norm.slice(0, 600);
+    const diagCode = norm.match(/Diagnozė:[\s\S]{0,120}?\b([A-Z]\d{2}(?:\.\d+)?)\b/i)?.[1] ?? '';
+
+    if (/Gydytojas neurologas|neurolog/i.test(targetBlock)) {
+      specialty = 'ortho';
+      slug = `Направление_Невролог${diagCode ? `_${diagCode}` : ''}`;
+      confidence = 'high';
+    } else if (/kraujagyslių chirurgas/i.test(targetBlock)) {
+      specialty = 'cardio';
+      slug = `Направление_Сосудистый_хирург${diagCode ? `_${diagCode}` : ''}`;
+      confidence = 'high';
+    } else if (/ortopedas traumatologas/i.test(targetBlock)) {
+      specialty = 'ortho';
+      slug = `Направление_Ортопед_травматолог${diagCode ? `_${diagCode}` : ''}`;
+      confidence = 'high';
+    } else if (/kardiologas/i.test(targetBlock)) {
+      specialty = 'cardio';
+      slug = `Направление_Кардиолог${diagCode ? `_${diagCode}` : ''}`;
+      confidence = 'high';
+    } else if (/urologas/i.test(targetBlock)) {
+      specialty = 'uro';
+      slug = `Направление_Уролог${diagCode ? `_${diagCode}` : ''}`;
+      confidence = 'high';
+    } else if (/gastroenterologas/i.test(targetBlock)) {
+      specialty = 'gastro';
+      slug = `Направление_Гастроэнтеролог${diagCode ? `_${diagCode}` : ''}`;
+      confidence = 'high';
+    } else if (/radiologas|rentgen/i.test(targetBlock)) {
+      specialty = 'ortho';
+      slug = 'Направление_Рентген_Таз_и_колено';
+      confidence = 'high';
+    } else {
+      specialty = 'prev';
+      slug = 'Направление_Консультация';
+      confidence = 'medium';
+    }
+  }
+  // Б) Протоколы радиологии / инструментальных исследований (форма 049/a и др.)
+  else if (/Klubo\s*\(Kairio\)\s*magnetinio rezonanso tomografija|Dubens magnetinis rezonansas/i.test(norm)) {
     specialty = 'ortho';
     slug = 'МРТ_Левый_тазобедренный_сустав_Описание';
     confidence = 'high';
@@ -205,10 +292,6 @@ export function classifyDocumentByText(text, originalFileName = 'document.pdf') 
     const cac = norm.match(/Agatston['’aą]*\s+lygus\s+(\d+)/i)?.[1];
     const cadrads = norm.match(/CAD-RADS\s*(\d+)/i)?.[1];
     slug = `КТ_Коронарография${cac ? `_CAC-${cac}` : ''}${cadrads ? `_CAD-RADS-${cadrads}` : ''}`;
-    confidence = 'high';
-  } else if (/Pilvo ultragarsinis tyrimas|Tulžies pūslė/i.test(norm)) {
-    specialty = 'gastro';
-    slug = 'Гастроэнтеролог_УЗИ_Брюшной_полости_и_почек';
     confidence = 'high';
   } else if (/Kelis Stovint/i.test(norm)) {
     specialty = 'ortho';
@@ -230,17 +313,47 @@ export function classifyDocumentByText(text, originalFileName = 'document.pdf') 
     slug = `Вакцинация_Клещевой_энцефалит_TicoVac_Доза-${dose}`;
     confidence = 'high';
     clinicSlug = '';
-  } else if (/Gydytojas kardiologas/i.test(norm)) {
-    specialty = 'cardio';
-    slug = 'Кардиолог_Консультация';
-    confidence = 'high';
-  } else if (/Gydytojas urologas/i.test(norm)) {
-    specialty = 'uro';
-    slug = 'Уролог_Консультация';
-    confidence = 'high';
-  } else if (/Gydytojas ortopedas traumatologas/i.test(norm)) {
-    specialty = 'ortho';
-    slug = /SIUNTIMAS/i.test(norm) ? 'Направление_Ортопед_травматолог' : 'Ортопед_Консультация_Трохантерит';
+  }
+  // В) Амбулаторные консультации E025 — определяем специалиста по блоку "Dokumentą pateikė:"
+  else if (isConsultationE025) {
+    const authorBlock = norm.match(/Dokumentą pateikė:\s*([^\n]+)/i)?.[1] ?? norm;
+
+    if (/kraujagyslių chirurgas/i.test(authorBlock)) {
+      specialty = 'cardio';
+      const hasDuplex = /Duplex/i.test(norm);
+      slug = hasDuplex ? 'Сосудистый_хирург_Консультация_УЗДГ_вен' : 'Сосудистый_хирург_Консультация';
+      confidence = 'high';
+    } else if (/ortopedas traumatologas/i.test(authorBlock)) {
+      specialty = 'ortho';
+      const hasMriReview = /MRT:\s*Abipus klubų/i.test(norm);
+      slug = hasMriReview
+        ? 'Ортопед_Повторная_консультация_МРТ_ТБС'
+        : 'Ортопед_Консультация_Трохантерит';
+      confidence = 'high';
+    } else if (/neurologas/i.test(authorBlock)) {
+      specialty = 'ortho';
+      slug = 'Невролог_Консультация';
+      confidence = 'high';
+    } else if (/kardiologas/i.test(authorBlock)) {
+      specialty = 'cardio';
+      slug = 'Кардиолог_Консультация';
+      confidence = 'high';
+    } else if (/urologas/i.test(authorBlock)) {
+      specialty = 'uro';
+      slug = 'Уролог_Консультация';
+      confidence = 'high';
+    } else if (/gastroenterologas/i.test(authorBlock) || /Pilvo ultragarsinis tyrimas/i.test(norm)) {
+      specialty = 'gastro';
+      slug = 'Гастроэнтеролог_УЗИ_Брюшной_полости_и_почек';
+      confidence = 'high';
+    } else if (/Šeimos gydytojas/i.test(authorBlock)) {
+      specialty = 'prev';
+      slug = 'Семейный_врач_Консультация';
+      confidence = 'high';
+    }
+  } else if (/Pilvo ultragarsinis tyrimas/i.test(norm)) {
+    specialty = 'gastro';
+    slug = 'Гастроэнтеролог_УЗИ_Брюшной_полости_и_почек';
     confidence = 'high';
   } else {
     confidence = 'low';
