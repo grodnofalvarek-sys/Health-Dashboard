@@ -301,12 +301,23 @@ export function classifyDocumentByText(text, originalFileName = 'document.pdf') 
     specialty = 'ortho';
     slug = 'Рентген_Тазобедренные_суставы_Описание';
     confidence = 'high';
-  } else if (/LABORATORINIŲ TYRIMŲ PROTOKOLAS|TYRIMO PROTOKOLAS|Международная лаборатория Хеликс/i.test(norm)) {
+  } else if (/Slapto kraujo imunologinis tyrimas išmatose|iFOB/i.test(norm)) {
+    specialty = 'lab';
+    const isPos = /Teigiamas/i.test(norm);
+    const isNeg = !isPos && /Neigiamas/i.test(norm);
+    slug = `Анализ_кала_на_скрытую_кровь_iFOB${isPos ? '_Положительный' : isNeg ? '_Отрицательный' : ''}`;
+    confidence = 'high';
+  } else if (/LABORATORINIŲ TYRIMŲ PROTOKOLAS|IŠANKSTINIAI\s*\(PRELIMINARŪS\)\s*LABORATORINIŲ|TYRIMO PROTOKOLAS|Международная лаборатория Хеликс/i.test(norm)) {
     specialty = 'lab';
     slug = /Šlapimas/i.test(norm) && !/Kraujas/i.test(norm)
       ? 'Общий_анализ_мочи'
       : 'Комплексный_анализ_крови';
     confidence = 'high';
+  } else if (/Vaxigrip|Gripas sezoninis/i.test(norm)) {
+    specialty = 'prev';
+    slug = 'Вакцинация_Сезонный_грипп_Vaxigrip';
+    confidence = 'high';
+    if (/Gintarinė vaistinė/i.test(norm)) clinicSlug = 'Gintarine_vaistine';
   } else if (/TicoVac|Erkinis encefalitas/i.test(norm)) {
     specialty = 'prev';
     const dose = norm.match(/TicoVac,\s*(\d)\s*dozė/i)?.[1] ?? '1';

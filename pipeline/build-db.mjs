@@ -17,7 +17,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FOLDERS, classifyDocumentByText, parseDocumentFilename } from './classify.mjs';
 import { extractPdfText } from './extract-text.mjs';
-import { ANALYTES, evaluateLabStatus, evaluateTrend } from './parsers.mjs';
+import {
+  ANALYTES,
+  detectLabNameFromText,
+  evaluateLabStatus,
+  evaluateTrend,
+  extractLabDateFromText,
+  parseLabValuesFromText,
+} from './parsers.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const WORKSPACE_ROOT = resolve(__dirname, '..', '..');
@@ -339,12 +346,83 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
     { date: '2026-05-27', lab: 'Meliva', analyte: 'PLT', value: 262 },
   ];
 
+  // Автоматическое извлечение новых лабораторных точек из PDF-протоколов папки 05_Лабораторные_анализы
+  const labPdfDocs = documents.filter((d) => d.specialty === 'lab' && d.fileType === 'pdf');
+  const hasExistingPoint = (analyte, date) =>
+    rawLabPoints.some((p) => p.analyte === analyte && daysBetween(p.date, date) <= 1);
+
+  for (const doc of labPdfDocs) {
+    const fullPath = join(rootDir, doc.path);
+    if (!existsSync(fullPath)) continue;
+    let pdfText = '';
+    try {
+      const extracted = await extractPdfText(fullPath);
+      pdfText = extracted.text;
+    } catch {
+      continue;
+    }
+    const parsedItems = parseLabValuesFromText(pdfText);
+    if (!parsedItems.length) continue;
+
+    const fallbackDate = extractLabDateFromText(pdfText) ?? doc.date;
+    const labName = detectLabNameFromText(pdfText, doc.clinic || 'Лаборатория');
+    const addedByDate = new Map();
+
+    for (const item of parsedItems) {
+      const ptDate = item.date ?? fallbackDate;
+      if (!ptDate || hasExistingPoint(item.analyte, ptDate)) continue;
+      const point = {
+        date: ptDate,
+        lab: labName,
+        analyte: item.analyte,
+        value: item.value,
+        note: 'Автоматически извлечено из PDF-протокола',
+        documentId: doc.id,
+        documentPath: doc.path,
+      };
+      rawLabPoints.push(point);
+      if (!addedByDate.has(ptDate)) addedByDate.set(ptDate, new Map());
+      addedByDate.get(ptDate).set(item.analyte, item.value);
+    }
+
+    // Авторасчёт производных индексов (ApoB/ApoA1 и Не-ЛПВП), если исходные маркеры найдены, а индекс не указан
+    for (const [ptDate, valuesMap] of addedByDate.entries()) {
+      if (valuesMap.has('APOB') && valuesMap.has('APOA1') && !hasExistingPoint('APOB_APOA1', ptDate)) {
+        const ratio = Number((valuesMap.get('APOB') / valuesMap.get('APOA1')).toFixed(2));
+        rawLabPoints.push({
+          date: ptDate,
+          lab: labName,
+          analyte: 'APOB_APOA1',
+          value: ratio,
+          note: `Авторасчёт ${valuesMap.get('APOB')} / ${valuesMap.get('APOA1')} = ${ratio}`,
+          documentId: doc.id,
+          documentPath: doc.path,
+        });
+      }
+      if (valuesMap.has('CHOL') && valuesMap.has('HDL') && !valuesMap.has('NON_HDL') && !hasExistingPoint('NON_HDL', ptDate)) {
+        const nonHdl = Number((valuesMap.get('CHOL') - valuesMap.get('HDL')).toFixed(2));
+        rawLabPoints.push({
+          date: ptDate,
+          lab: labName,
+          analyte: 'NON_HDL',
+          value: nonHdl,
+          note: `Авторасчёт ОХС (${valuesMap.get('CHOL')}) − ЛПВП (${valuesMap.get('HDL')})`,
+          documentId: doc.id,
+          documentPath: doc.path,
+        });
+      }
+    }
+  }
+
+  rawLabPoints.sort((a, b) => a.date.localeCompare(b.date) || a.analyte.localeCompare(b.analyte));
+
   const dateDiscrepancies = [];
   const labResults = rawLabPoints.map((pt, idx) => {
     const spec = ANALYTES[pt.analyte];
-    const matchedDoc =
-      findMatchingDoc(documents, pt.date, ['lab']) ??
-      findMatchingDoc(documents, pt.date, ['cardio', 'uro']);
+    const matchedDoc = pt.documentPath
+      ? { id: pt.documentId, path: pt.documentPath, date: pt.date }
+      : (findMatchingDoc(documents, pt.date, ['lab']) ??
+        findMatchingDoc(documents, pt.date, ['cardio', 'uro']));
     if (matchedDoc && matchedDoc.date !== pt.date) {
       dateDiscrepancies.push({
         kind: 'lab',
@@ -654,6 +732,48 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
         'Nusiskundimai: Mėšlungis naktimis. Būklės įvertinimas objektyviai: Kojų kraujotaka kompensuota, pulsai pėdose. Duplex - GV ir PV praeinamos, trombų nestebiu. Diagnozė: M79.66 Galūnės skausmas, blauzda. Rekomendacijos: Gyd. neurologo konsultacija, Šeimos gyd. priežiūra ir kontrolė.',
       docMatchRe: /2026-11-10_Сосудистый_хирург|IDEMUS|E025\s*\(30\)/,
     },
+    {
+      id: 'ev_2026_11_22_flu_vax',
+      date: '2026-11-22',
+      specialty: 'prev',
+      episodeId: null,
+      kind: 'Вакцинация (сезонный грипп)',
+      titleRu: 'Вакцинация от сезонного гриппа (Vaxigrip, 1 доза)',
+      clinic: 'UAB «Gintarinė vaistinė» (фармацевт Р. Балтрушайтите)',
+      findingsRu:
+        'Введена 1 доза вакцины против сезонного гриппа Vaxigrip (Sanofi Winthrop Industrie, серия 6DG53D1, внутримышечно).',
+      findingsLt:
+        'E063 Vakcinacijos įrašas: Gripas sezoninis, Vaxigrip (1 dozė į raumenis, serija 6DG53D1, Sanofi Winthrop Industrie).',
+      docMatchRe: /2026-11-22_Вакцинация.*Vaxigrip/i,
+    },
+    {
+      id: 'ev_2026_11_26_meliva_labs',
+      date: '2026-11-26',
+      specialty: 'uro',
+      episodeId: 'ep_psa_mri_2025',
+      kind: 'Комплексный лабораторный чекап (Meliva)',
+      titleRu: 'Комплексный анализ крови и мочи: липиды стабильны (ЛПНП 1.99), ПСА вырос до 7.76 мкг/л, в ОАМ нитриты+ и лейкоциты 70',
+      clinic: 'Meliva laboratorija (Алитус / Каунас, направление К. Юшка)',
+      findingsRu:
+        'Липиды на Аторвастатине 10 мг стабильны: ОХС 3.40, ЛПНП 1.99, ЛПВП 1.08, ТГ 0.72, Не-ЛПВП 2.32 ммоль/л. Печень и почки в норме: АЛТ 29.72, АСТ 23.29, креатинин 65.69, СКФ 104.3, глюкоза 5.26, ТТГ 2.24, ОАК без отклонений (HGB 149, WBC 6.69, PLT 268). Важно: ПСА вырос с 6.62 до 7.76 мкг/л на фоне изменений в ОАМ — лейкоциты 70 кл/мкл, эритроциты 25 кл/мкл, нитриты положительные (признаки ИМП/бактериурии).',
+      findingsLt:
+        'Lipidai (Atorvastatinas 10 mg): CHOL 3,40, MTL 1,99, DTL 1,08, TG 0,72, Ne-DTL 2,32 mmol/l. ALT 29,72, AST 23,29, CREA 65,69, GFG 104,3, gliukozė 5,26, TTH 2,24, BKT norma. PSA padidėjo iki 7,76 µg/l (buvo 6,62); BŠT: leukocitai 70, eritrocitai 25, nitritai RASTA (ŠTI požymiai).',
+      docMatchRe: /2026-11-26_Комплексный_анализ/,
+    },
+    {
+      id: 'ev_2026_11_26_ifob_pos',
+      date: '2026-11-26',
+      specialty: 'gastro',
+      episodeId: 'ep_gastro_2025_2026',
+      kind: 'Скрининг скрытой крови в кале (iFOB)',
+      titleRu: 'Иммунохимический тест кала на скрытую кровь (iFOB) — ПОЛОЖИТЕЛЬНЫЙ (Teigiamas)',
+      clinic: 'Meliva laboratorija (Алитус / Каунас, врач Л. Плаускене)',
+      findingsRu:
+        'Иммунохроматографический тест на скрытую кровь в кале (iFOB) показал положительный результат (в ноябре 2025 года был отрицательным). Требуется консультация семейного врача / гастроэнтеролога для решения вопроса о плановой колоноскопии (учитывая постоянный приём Аспирина 100 мг).',
+      findingsLt:
+        'Slapto kraujo imunologinis tyrimas išmatose (iFOB, imunochromatografinis): TEIGIAMAS (norma Neigiamas). Reikalinga šeimos gydytojo / gastroenterologo konsultacija dėl kolonoskopijos (vartoja Aspiriną 100 mg).',
+      docMatchRe: /2026-11-26_Анализ_кала.*iFOB/i,
+    },
   ];
 
   const clinicalEvents = rawEvents
@@ -827,11 +947,33 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
   // 6. План контрольных обследований и чекапов (формирует и блок «Требует внимания»)
   const followUps = [
     {
+      id: 'fu_ifob_2026',
+      titleRu: 'Консультация семейного врача / гастроэнтеролога: положительный тест кала iFOB (26.11.2026)',
+      titleLt: 'Šeimos gydytojo / gastroenterologo konsultacija dėl teigiamo iFOB tyrimo (2026-11-26)',
+      specialty: 'gastro',
+      dueDate: '2026-12-05',
+      dueLabel: 'В ближайшее время (оценка показаний к колоноскопии на фоне Аспирина 100 мг)',
+      status: 'pending',
+      priority: 'high',
+      source: 'Анализ кала iFOB (Meliva) от 26.11.2026 — Teigiamas (положительный)',
+    },
+    {
+      id: 'fu_uro_psa_uti_2026',
+      titleRu: 'Консультация уролога + посев мочи: ПСА 7.76 мкг/л и признаки ИМП в ОАМ (нитриты+, лейкоциты 70)',
+      titleLt: 'Urologo konsultacija ir šlapimo pasėlis: PSA 7,76 µg/l, BŠT nitritai+ ir leukocitai 70',
+      specialty: 'uro',
+      dueDate: '2026-12-05',
+      dueLabel: 'В ближайшее время (санация бактериурии и повторный контроль ПСА после лечения)',
+      status: 'pending',
+      priority: 'high',
+      source: 'Комплексный анализ Meliva от 26.11.2026 (ПСА 6.62 → 7.76, ОАМ: нитриты+, лейкоциты 70, эритроциты 25)',
+    },
+    {
       id: 'fu_neuro_2026',
       titleRu: 'Консультация врача-невролога (по направлению E027 от 10.11.2026, G57.8)',
       titleLt: 'Gydytojo neurologo konsultacija (pagal E027 siuntimą nuo 2026-11-10 dėl G57.8)',
       specialty: 'ortho',
-      dueDate: '2026-11-25',
+      dueDate: '2026-12-10',
       dueLabel: 'Ноябрь–декабрь 2026 (направление E027 действительно до 09.05.2027)',
       status: 'pending',
       priority: 'high',
@@ -842,11 +984,22 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
       titleRu: 'Консультация врача-реабилитолога (ФМР) и коррекция мышечного баланса',
       titleLt: 'FMR gydytojo (reabilitologo) konsultacija, raumenų balanso gerinimas',
       specialty: 'ortho',
-      dueDate: '2026-12-05',
-      dueLabel: 'Ноябрь–декабрь 2026 (после консультации ортопеда от 10.11.2026)',
+      dueDate: '2026-12-15',
+      dueLabel: 'Декабрь 2026 (после консультации ортопеда от 10.11.2026)',
       status: 'pending',
       priority: 'medium',
       source: 'Рекомендация ортопеда-травматолога А. Сипавичюса от 10.11.2026',
+    },
+    {
+      id: 'fu_psa_2026',
+      titleRu: 'Плановый годовой контроль ПСА и ОАМ (выполнено 26.11.2026)',
+      titleLt: 'Planinė metinė PSA ir BŠT kontrolė (atlikta 2026-11-26)',
+      specialty: 'uro',
+      dueDate: '2026-11-26',
+      dueLabel: 'Выполнено 26.11.2026 в Meliva: ПСА 7.76 мкг/л, в ОАМ нитриты+ и лейкоциты 70',
+      status: 'done',
+      priority: 'high',
+      source: 'Протокол Meliva от 26.11.2026',
     },
     {
       id: 'fu_vascular_2026',
@@ -869,17 +1022,6 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
       status: 'done',
       priority: 'medium',
       source: 'Протокол ортопеда А. Сипавичюса (Друскининкай) от 10.11.2026',
-    },
-    {
-      id: 'fu_psa_2026',
-      titleRu: 'Плановый контроль ПСА общего и общего анализа мочи (ОАМ)',
-      titleLt: 'Planinė PSA ir bendro šlapimo tyrimo (BŠT) kontrolė',
-      specialty: 'uro',
-      dueDate: '2026-11-30',
-      dueLabel: 'Ноябрь – декабрь 2026 (1 раз в 6–12 мес.)',
-      status: 'pending',
-      priority: 'high',
-      source: 'Консультация уролога А. Алишаускаса от 03.12.2025 (предыдущий ПСА 6.62 от 12.11.2025)',
     },
     {
       id: 'fu_ticovac_dose3',
@@ -1022,24 +1164,24 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
       reasonLt: 'Planinė kardiologo kontrolė dėl vainikinių arterijų aterosklerozės (CAD-RADS 2/P2, CAC 288), dislipidemijos ir skilvelinės ekstrasistolijos.',
       keyFactsRu: [
         'КТ-коронарография (09.03.2026): Agatston 288 (LM 0, LAD 11, LCX 268, RCA 9). Стенозы: LAD S6/7 25–30 % + мышечный мостик S7; LCX S11 25–49 %; RCA S1 < 25 %. CAD-RADS 2/P2. В лёгких узелки до 5 мм (КТ-контроль 03.2027).',
-        'Динамика липидов на Аторвастатине 10 мг: ЛПНП 4.06 → 1.95 ммоль/л (27.05.2026), ОХС 3.41, ТГ 0.79, ЛПВП 1.10; ApoB 0.72 г/л, ApoA1 1.25 г/л (ApoB/ApoA1 = 0.58).',
-        'Безопасность терапии: АЛТ 25.5 Ед/л, АСТ 19.7 Ед/л, креатинин 63.2 мкмоль/л, СКФ 106.1 мл/мин.',
+        'Динамика липидов на Аторвастатине 10 мг: ЛПНП 4.06 → 1.95 (27.05.2026) → 1.99 ммоль/л (26.11.2026), ОХС 3.40, ТГ 0.72, ЛПВП 1.08, Не-ЛПВП 2.32; ApoB 0.72 г/л, ApoA1 1.25 г/л (ApoB/ApoA1 = 0.58).',
+        'Безопасность терапии (26.11.2026): АЛТ 29.7 Ед/л, АСТ 23.3 Ед/л, креатинин 65.7 мкмоль/л, СКФ 104.3 мл/мин — норма. Важно: 26.11.2026 получен положительный тест кала на скрытую кровь (iFOB) на фоне приёма Аспирина 100 мг.',
         'ЭхоКГ (30.01.2026): ФВ ЛЖ 55 %, восходящая аорта 39–40 мм. Холтер (17.02.2026): СР 69 уд/мин, 26 ЖЭС и 271 НЖЭС/сут. ВЭМ (27.02.2026): 150 W (7.5 METS), АД до 214/53, ЖЭС на нагрузке.',
       ],
       keyFactsLt: [
         '2026-03-09 Širdies VA KT: Agatston 288 (LM 0, LAD 11, LCX 268, RCA 9); RIA S6/7 ~25-30 %, S7 raumeninis tiltelis; RCX S11 ~25-49 %; CAD-RADS 2/P2.',
-        'Lipidų dinamika (Atorvastatinas 10 mg): MTL-C sumažėjo nuo 4,06 iki 1,95 mmol/l (2026-05-27), CHOL 3,41, TG 0,79, DTL 1,10; ApoB 0,72 g/l, ApoB/ApoA1 = 0,58.',
-        'Kepenų ir inkstų rodikliai: ALT 25,5 U/l, AST 19,7 U/l, kreatininas 63,2 µmol/l, GFG 106,1 ml/min.',
+        'Lipidų dinamika (Atorvastatinas 10 mg): MTL-C sumažėjo nuo 4,06 iki 1,95 (2026-05-27) ir 1,99 mmol/l (2026-11-26), CHOL 3,40, TG 0,72, DTL 1,08, Ne-DTL 2,32; ApoB 0,72 g/l, ApoB/ApoA1 = 0,58.',
+        'Kepenų ir inkstų rodikliai (2026-11-26): ALT 29,7 U/l, AST 23,3 U/l, kreatininas 65,7 µmol/l, GFG 104,3 ml/min. Svarbu: 2026-11-26 gautas teigiamas iFOB testas vartojant Aspiriną 100 mg.',
         'EchoKG (2026-01-30): IF 55 %, kylančioji aorta 39-40 mm. Holter (2026-02-17): SR, 26 skilv. Ex. VEM (2026-02-27): 150 W, 7,5 METS, AKS 214/53 mmHg.',
       ],
       questionsRu: [
-        'Достаточно ли текущего снижения ЛПНП до 1.95 ммоль/л (при снижении на 52 % от исходного 4.06 и нормальном ApoB 0.72 г/л) на дозе Аторвастатина 10 мг, или требуется коррекция для достижения < 1.8 / < 1.4 ммоль/л?',
-        'Продолжать ли приём Триметазидина 35 мг ×2 и Метопролола 23.75 мг по 0.5 таб. в прежнем режиме?',
+        'Нужно ли корректировать приём Аспирина 100 мг (или добавить гастропротекцию ИПП) в связи с положительным тестом iFOB от 26.11.2026 до проведения колоноскопии?',
+        'Достаточно ли текущего уровня ЛПНП 1.99 ммоль/л (снижение на 51 % от исходного 4.06 и нормальный ApoB 0.72 г/л) на Аторвастатине 10 мг, или целесообразна коррекция дозы?',
         'Когда повторять ЭхоКГ (контроль диаметра восходящей аорты 39–40 мм) и Холтер?',
       ],
       questionsLt: [
-        'Ar pakanka dabartinio MTL-C sumažėjimo iki 1,95 mmol/l (−52 % nuo pradinio 4,06 mmol/l, esant ApoB 0,72 g/l) vartojant Atorvastatiną 10 mg?',
-        'Ar tęsti Metoprololio sukcinato (23,75 mg × 0,5 tab.) ir Trimetazidino (35 mg × 2) vartojimą?',
+        'Ar reikalinga koreguoti Aspirino 100 mg vartojimą (ar skirti PSI gastroprotekciją) dėl teigiamo iFOB testo (2026-11-26) iki kolonoskopijos?',
+        'Ar pakanka dabartinio MTL-C lygio 1,99 mmol/l (−51 % nuo pradinio 4,06 mmol/l, esant ApoB 0,72 g/l) vartojant Atorvastatiną 10 mg?',
         'Kada tikslinga kartoti širdies echoskopiją (kylančiosios aortos 39–40 mm kontrolei) ir Holter monitoravimą?',
       ],
     },
@@ -1048,29 +1190,29 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
       specialistRu: 'Уролог',
       specialistLt: 'Gydytojas urologas',
       specialty: 'uro',
-      reasonRu: 'Плановое наблюдение ДГПЖ (N40) и хронического простатита (N41.1, PI-RADS 2), контроль ПСА.',
-      reasonLt: 'Planinė urologo kontrolė dėl prostatos gerybinės hiperplazijos (N40) ir lėtinio prostatito (N41.1, PI-RADS 2).',
+      reasonRu: 'Подъём ПСА общего до 7.76 мкг/л и изменения в ОАМ (лейкоциты 70, эритроциты 25, нитриты+) от 26.11.2026 на фоне ДГПЖ (N40) и хр. простатита (N41.1, PI-RADS 2).',
+      reasonLt: 'PSA padidėjimas iki 7,76 µg/l ir BŠT pakitimai (leukocitai 70, eritrocitai 25, nitritai+) 2026-11-26, esant GPH (N40) ir lėtiniam prostatitui (PI-RADS 2).',
       keyFactsRu: [
+        'Свежие анализы (26.11.2026, Meliva): ПСА общий 7.76 мкг/л (рост с 6.62); в ОАМ лейкоциты 70 кл/мкл, эритроциты 25 кл/мкл, нитриты положительные (признаки ИМП / рецидива бактериурии).',
+        'Динамика ПСА: 7.015 (14.02.2025) → 6.62 (12.11.2025) → 7.76 мкг/л (26.11.2026); свободный ПСА (fPSA) 0.45 мкг/л (15.10.2025).',
         'мпМРТ простаты (19.03.2025): объём ~35 мл, PSAd 0.2; транзиторная зона PI-RADS 1 (ДГПЖ), периферическая зона PI-RADS 2 (хр. простатит), очагов PI-RADS > 3 нет.',
-        'Динамика ПСА: 7.015 мкг/л (14.02.2025) → 6.62 мкг/л (12.11.2025); свободный ПСА (fPSA) 0.45 мкг/л (15.10.2025).',
-        'УЗИ простаты в динамике: 75 мл (15.10.2024, острый простатит) → 35 мл (19.03.2025, мпМРТ) → 47 мл (25.05.2026, трансабдоминальное УЗИ).',
-        'Постоянно принимает Тамсулозин 0.4 мг ×1/сут.',
+        'УЗИ простаты в динамике: 75 мл (15.10.2024, острый простатит) → 35 мл (19.03.2025, мпМРТ) → 47 мл (25.05.2026). Постоянно принимает Тамсулозин 0.4 мг ×1/сут.',
       ],
       keyFactsLt: [
+        '2026-11-26 Meliva tyrimai: PSA 7,76 µg/l (padidėjo nuo 6,62); BŠT: leukocitai 70 leu/µl, eritrocitai 25 ery/µl, nitritai RASTA (ŠTI / bakteriurijos požymiai).',
+        'PSA dinamika: 7,015 µg/l (2025-02-14) → 6,62 µg/l (2025-11-12) → 7,76 µg/l (2026-11-26).',
         '2025-03-19 Prostatos mpMRT: tūris ~35 ml, PSAd 0,2; TZ PIRADS 1 (GPH), PZ PIRADS 2 (lėt. prostatitas), įtartinų PIRADS>3 židinių nematyti.',
-        'PSA dinamika: 7,015 µg/l (2025-02-14) → 6,62 µg/l (2025-11-12).',
-        '2026-05-25 Pilvo ir uropoetinės sistemos UG: inkstai be stazės ir konkrementų, prostata V-47 ml.',
-        'Nuolat vartoja Tamsuloziną 0,4 mg × 1 k./d.',
+        '2026-05-25 UG: prostata V-47 ml, inkstai be stazės. Nuolat vartoja Tamsuloziną 0,4 mg × 1 k./d.',
       ],
       questionsRu: [
-        'Нужно ли добавить к общему ПСА определение индекса PHI или соотношения fPSA/PSA при следующем контроле?',
-        'Продолжать ли монотерапию Тамсулозином 0.4 мг или показана комбинированная терапия при объёме 47 мл?',
-        'Через какой интервал рекомендуется повторная мпМРТ простаты?',
+        'Связан ли подъём ПСА до 7.76 мкг/л с выявленной бактериурией/воспалением в ОАМ (нитриты+, лейкоциты 70, эритроциты 25)? Нужно ли сначала сделать посев мочи, пролечить ИМП и пересдать ПСА через 4–6 недель?',
+        'Показано ли определение индекса PHI / соотношения fPSA/PSA или повторная мпМРТ простаты после санации мочи?',
+        'Продолжать ли монотерапию Тамсулозином 0.4 мг при объёме простаты 47 мл?',
       ],
       questionsLt: [
-        'Ar tikslinga kartu su bendru PSA tirti fPSA/PSA santykį?',
-        'Ar tęsti monoterapiją Tamsulozinu 0,4 mg, ar reikalingas gydymo koregavimas?',
-        'Po kiek laiko rekomenduojama kartoti prostatos mpMRT?',
+        'Ar PSA padidėjimas iki 7,76 µg/l gali būti susijęs su BŠT nustatytais uždegimo požymiais (nitritai+, leukocitai 70, eritrocitai 25)? Ar tikslinga atlikti šlapimo pasėlį ir pakartoti PSA po gydymo?',
+        'Ar rekomenduojama tirti fPSA/PSA santykį ar kartoti prostatos mpMRT po ŠTI gydymo?',
+        'Ar tęsti monoterapiją Tamsulozinu 0,4 mg esant 47 ml prostatos tūriui?',
       ],
     },
     {
@@ -1078,25 +1220,29 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
       specialistRu: 'Гастроэнтеролог / Семейный врач',
       specialistLt: 'Gydytojas gastroenterologas / Šeimos gydytojas',
       specialty: 'gastro',
-      reasonRu: 'Наблюдение желчнокаменной болезни (K80.2) и оценка печёночного профиля на фоне терапии статинами.',
-      reasonLt: 'Tulžies pūslės akmenligės (K80.2) stebėsena ir kepenų fermentų kontrolė vartojant statinus.',
+      reasonRu: 'Положительный тест кала на скрытую кровь (iFOB, 26.11.2026) на фоне приёма Аспирина 100 мг + наблюдение ЖКБ (K80.2) и печёночных проб.',
+      reasonLt: 'Teigiamas slapto kraujo išmatose tyrimas (iFOB, 2026-11-26) vartojant Aspiriną 100 mg + tulžies pūslės akmenligės (K80.2) stebėsena.',
       keyFactsRu: [
+        'Скрининг колоректального рака iFOB (26.11.2026, Meliva): ПОЛОЖИТЕЛЬНЫЙ (Teigiamas). Ранее (12.11.2025) iFOB и анти-HCV были отрицательными. С 20.03.2026 пациент ежедневно принимает Аспирин 100 мг.',
+        'Общий анализ крови (26.11.2026, Meliva): гемоглобин 149 г/л, эритроциты 5.08, MCV 86.5 fl, тромбоциты 268 — признаков анемии нет.',
         'УЗИ брюшной полости (25.05.2026, Алитус): желчный пузырь 90×44 мм со сладжем, несколько конкрементов 3–5 мм и один 10 мм (в Гродно 06.05.2026 — до 15 мм), стенки тонкие, холедох 8 мм. Печень и поджелудочная железа без патологии.',
-        'Биохимия печени и поджелудочной (май 2026): АЛТ 25.5 Ед/л, АСТ 19.7 Ед/л, ГГТП 14.7 Ед/л, ЩФ 50.6 Ед/л, билирубин общий 9.11 мкмоль/л, липаза 36.7 Ед/л — все показатели в норме.',
-        'Скрининг колоректального рака (iFOB, 12.11.2025) и гепатита C (aHCV, 12.11.2025) — отрицательные.',
+        'Биохимия печени (26.11.2026, Meliva): АЛТ 29.7 Ед/л, АСТ 23.3 Ед/л (в мае 2026 также в норме ГГТП 14.7, ЩФ 50.6, билирубин 9.11, липаза 36.7) — все показатели в пределах нормы.',
       ],
       keyFactsLt: [
+        '2026-11-26 iFOB (slaptas kraujas išmatose, Meliva): TEIGIAMAS (2025-11-12 buvo neigiamas). Nuo 2026-03-20 kasdien vartoja Aspiriną 100 mg.',
+        '2026-11-26 BKT (Meliva): HGB 149 g/l, RBC 5,08, MCV 86,5 fl, PLT 268 — anemijos požymių nėra.',
         '2026-05-25 Pilvo UG: tulžies pūslė 90x44 mm su „sludge“, keli 3-5 mm ir vienas 10 mm konkrementai, sienelės plonos, bendras tulžies latakas 8 mm.',
-        '2026-05-27 Kepenų ir kasos rodikliai: ALT 25,5 U/l, AST 19,7 U/l, GGT 14,7 U/l, ŠF 50,6 U/l, bendras bilirubinas 9,11 µmol/l, lipazė 36,7 U/l (visi normos ribose).',
-        '2025-11-12 iFOB (slaptas kraujas išmatose) ir anti-HCV — neigiami.',
+        '2026-11-26 Kepenų fermentai: ALT 29,7 U/l, AST 23,3 U/l (2026-05 GGT 14,7, ALP 50,6, bilirubinas 9,11, lipazė 36,7 — visi normos ribose).',
       ],
       questionsRu: [
-        'Показана ли курсовая терапия урсодезоксихолевой кислотой (УДХК) с учётом билиарного сладжа и плотных конкрементов 10–15 мм, или предпочтительно динамическое наблюдение?',
-        'Какова тактика при эпизодическом дискомфорте в правом подреберье?',
+        'Показано ли направление на диагностическую колоноскопию по программе скрининга в связи с положительным результатом iFOB от 26.11.2026?',
+        'Нужно ли временно отменять Аспирин 100 мг при подготовке к колоноскопии и нужна ли гастропротекция (ИПП)?',
+        'Какова тактика наблюдения желчнокаменной болезни (конкременты 10–15 мм, сладж) при нормальных печёночных пробах?',
       ],
       questionsLt: [
-        'Ar tikslingas gydymas ursodeoksicholio rūgštimi esant tulžies pūslės „sludge“ ir 10–15 mm konkrementams, ar rekomenduojama tik stebėsena?',
-        'Kokia taktika rekomenduojama atsiradus epizodiniam maudimui po dešiniuoju šonkaulių lanku?',
+        'Ar reikalingas siuntimas diagnostinei kolonoskopijai dėl teigiamo iFOB rezultato (2026-11-26)?',
+        'Ar reikia laikinai nutraukti Aspiriną 100 mg ruošiantis kolonoskopijai ir ar reikalinga gastroprotekcija?',
+        'Kokia taktika rekomenduojama dėl tulžies pūslės akmenligės (10–15 mm konkrementai, „sludge“) esant normaliems kepenų fermentams?',
       ],
     },
   ];
@@ -1126,25 +1272,33 @@ export async function buildHealthDatabase(rootDir = WORKSPACE_ROOT) {
   const attentionItems = [];
   const ldl = latestByAnalyte.LDL;
   if (ldl && ldl.status === 'above_target') {
+    const dropPct =
+      ldl.baselineValue && ldl.baselineValue > 0
+        ? Math.round(((ldl.baselineValue - ldl.value) / ldl.baselineValue) * 100)
+        : 51;
     attentionItems.push({
       id: 'att_ldl',
       kind: 'lab_target',
       specialty: 'cardio',
       severity: 'warn',
       titleRu: `ЛПНП ${ldl.value} ммоль/л — выше целевого уровня (< ${ldl.targetHigh} ммоль/л)`,
-      detailRu: `Отличный ответ на Аторвастатин 10 мг (снижение с ${ldl.baselineValue} до ${ldl.value} ммоль/л, −52 %, ApoB 0.72 г/л в норме), но целевой порог < 1.8 ммоль/л формально ещё не достигнут.`,
+      detailRu: `Стабильный ответ на Аторвастатин 10 мг (снижение с ${ldl.baselineValue} до ${ldl.value} ммоль/л, −${dropPct} %, ApoB 0.72 г/л в норме), но целевой порог < ${ldl.targetHigh} ммоль/л формально ещё не достигнут.`,
       date: ldl.date,
     });
   }
   const psa = latestByAnalyte.PSA;
   if (psa && psa.status === 'high') {
+    const prevPsa = psa.history.length >= 2 ? psa.history[psa.history.length - 2] : null;
+    const psaTrendText = prevPsa
+      ? `Динамика: ${prevPsa.value} → ${psa.value} мкг/л.`
+      : `Значение: ${psa.value} мкг/л.`;
     attentionItems.push({
       id: 'att_psa',
       kind: 'lab_high',
       specialty: 'uro',
       severity: 'warn',
-      titleRu: `ПСА общий ${psa.value} мкг/л (норма ≤ ${psa.refHigh} мкг/л) — плановый контроль`,
-      detailRu: `Снизился с 7.015 до 6.62 мкг/л; на мпМРТ простаты (19.03.2025) категория PI-RADS 2 (очагов > 3 нет). Подошёл срок годового контроля ПСА (ноябрь–декабрь 2026).`,
+      titleRu: `ПСА общий ${psa.value} мкг/л (норма ≤ ${psa.refHigh} мкг/л) — контроль уролога`,
+      detailRu: `${psaTrendText} В ОАМ от ${psa.date} также выявлены лейкоциты 70, эритроциты 25 и нитриты+ — рекомендуется посев мочи, санация ИМП и повторный контроль ПСА (по мпМРТ 2025 года — PI-RADS 2).`,
       date: psa.date,
     });
   }

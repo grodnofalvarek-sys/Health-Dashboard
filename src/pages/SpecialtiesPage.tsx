@@ -302,11 +302,33 @@ export default function SpecialtiesPage() {
                   </div>
                 </div>
                 <div className="rounded-2xl bg-slate-50 p-3.5 text-xs dark:bg-slate-950/60">
-                  <div className="text-slate-400">ПСА общий (28.04.2026)</div>
-                  <div className="mt-1 text-lg font-bold text-slate-900 dark:text-white">6.62 мкг/л</div>
-                  <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                    ↓ с 7.015 мкг/л (15.10.2025)
-                  </div>
+                  {(() => {
+                    const psaItem = db.latestByAnalyte.PSA;
+                    const prevPsa =
+                      psaItem && psaItem.history.length >= 2
+                        ? psaItem.history[psaItem.history.length - 2]
+                        : null;
+                    const isUp = prevPsa && psaItem ? psaItem.value > prevPsa.value : false;
+                    return (
+                      <>
+                        <div className="text-slate-400">
+                          ПСА общий ({psaItem ? formatRuDate(psaItem.date) : '—'})
+                        </div>
+                        <div className="mt-1 text-lg font-bold text-slate-900 dark:text-white">
+                          {psaItem?.value ?? 6.62} мкг/л
+                        </div>
+                        <div
+                          className={`text-[11px] ${
+                            isUp ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        >
+                          {prevPsa
+                            ? `${isUp ? '↑' : '↓'} с ${prevPsa.value} мкг/л (${formatRuDate(prevPsa.date)})`
+                            : 'Контроль в динамике'}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -409,26 +431,54 @@ export default function SpecialtiesPage() {
 
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Лабораторная панель печени и поджелудочной железы
+              Лабораторная панель печени и скрининг ЖКТ
             </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Отсутствие холестаза и гепатотоксичности на фоне приёма Аторвастатина 10 мг (05.05.2026)
+              Печёночные пробы на фоне Аторвастатина 10 мг (последний контроль{' '}
+              {formatRuDate(db.latestByAnalyte.ALT?.date)}) — в норме
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3">
               {[
-                { label: 'АЛТ (ALT)', val: '25.5 Ед/л', ref: 'норма < 41' },
-                { label: 'АСТ (AST)', val: '21.8 Ед/л', ref: 'норма < 40' },
-                { label: 'ГГТП (GGT)', val: '15 Ед/л', ref: 'норма < 60' },
-                { label: 'ЩФ (ALP)', val: '45 Ед/л', ref: 'норма 40–129' },
-                { label: 'Билирубин общ.', val: '12.1 мкмоль/л', ref: 'норма < 21' },
-                { label: 'Липаза', val: '36.72 Ед/л', ref: 'норма 13–60' },
+                { label: 'АЛТ (ALT)', item: db.latestByAnalyte.ALT, ref: 'норма < 55' },
+                { label: 'АСТ (AST)', item: db.latestByAnalyte.AST, ref: 'норма 5–34' },
+                { label: 'ГГТП (GGT)', item: db.latestByAnalyte.GGT, ref: 'норма < 55' },
+                { label: 'ЩФ (ALP)', item: db.latestByAnalyte.ALP, ref: 'норма 46–116' },
+                { label: 'Билирубин общ.', item: db.latestByAnalyte.BILIRUBIN, ref: 'норма < 20.5' },
+                { label: 'Липаза', item: db.latestByAnalyte.LIPASE, ref: 'норма 13–60' },
               ].map((m) => (
                 <div key={m.label} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950/60">
                   <div className="text-slate-400">{m.label}</div>
-                  <div className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">{m.val}</div>
-                  <div className="text-[11px] text-emerald-600 dark:text-emerald-400">{m.ref}</div>
+                  <div className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
+                    {m.item ? `${m.item.value} ${m.item.unit}` : '—'}
+                  </div>
+                  <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                    {m.ref} {m.item ? `• ${formatRuDate(m.item.date)}` : ''}
+                  </div>
                 </div>
               ))}
+            </div>
+
+            <div className="mt-4 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-amber-800 dark:text-amber-300">
+                  26.11.2026 — Скрининг скрытой крови в кале (iFOB): Положительный
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openDocumentViewer(
+                      '05_Лабораторные_анализы/2026-11-26_Анализ_кала_на_скрытую_кровь_iFOB_Положительный_Meliva.pdf',
+                    )
+                  }
+                  className="font-semibold text-amber-700 hover:underline dark:text-amber-300"
+                >
+                  Открыть бланк iFOB →
+                </button>
+              </div>
+              <p className="mt-1 text-slate-700 dark:text-slate-300">
+                Требуется консультация семейного врача / гастроэнтеролога (решение о плановой колоноскопии на фоне
+                ежедневного приёма Аспирина 100 мг). Гемоглобин в норме (149 г/л).
+              </p>
             </div>
           </div>
         </div>
@@ -523,13 +573,18 @@ export default function SpecialtiesPage() {
             </h2>
             <ul className="mt-4 space-y-3 text-xs text-slate-600 dark:text-slate-300">
               <li className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950/60">
+                <strong className="text-slate-900 dark:text-white">Сезонный грипп (Vaxigrip):</strong> введена 1 доза{' '}
+                <strong>22.11.2026</strong> (Gintarinė vaistinė, серия 6DG53D1).
+              </li>
+              <li className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950/60">
                 <strong className="text-slate-900 dark:text-white">Клещевой энцефалит (TicoVac 0.5 мл):</strong> Доза 1
                 введена <strong>26.04.2025</strong>, Доза 2 — <strong>17.05.2025</strong> (Meliva Друскининкай). Для
                 завершения первичного курса требуется 3-я доза (5–12 мес. после второй).
               </li>
-              <li className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950/60">
-                <strong className="text-slate-900 dark:text-white">Скрининг колоректального рака (12.03.2025):</strong>{' '}
-                иммунохимический тест кала на скрытую кровь (iFOB) — <strong>отрицательный</strong>.
+              <li className="rounded-xl border border-amber-500/30 bg-amber-500/8 p-3">
+                <strong className="text-slate-900 dark:text-white">Скрининг колоректального рака (iFOB):</strong>{' '}
+                12.03.2025 — отрицательный; <strong className="text-amber-700 dark:text-amber-300">26.11.2026 — положительный</strong>{' '}
+                (требуется консультация семейного врача / гастроэнтеролога).
               </li>
               <li className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950/60">
                 <strong className="text-slate-900 dark:text-white">Скрининг вирусного гепатита С (12.03.2025):</strong>{' '}

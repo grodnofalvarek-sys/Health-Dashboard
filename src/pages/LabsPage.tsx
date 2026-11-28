@@ -64,7 +64,14 @@ const GROUPS = [
     id: 'meta_cbc',
     label: 'Метаболизм, гормоны и ОАК',
     match: (g: string) =>
-      g === 'metabolism' || g === 'hormones' || g === 'vitamins' || g === 'electrolytes' || g === 'cbc',
+      g === 'metabolic' ||
+      g === 'metabolism' ||
+      g === 'hormones' ||
+      g === 'vitamins' ||
+      g === 'electrolytes' ||
+      g === 'hematology' ||
+      g === 'cbc' ||
+      g === 'cardio_markers',
   },
 ] as const;
 
@@ -120,8 +127,29 @@ export default function LabsPage() {
   const activeItem: LatestAnalyteSummary | undefined =
     db.latestByAnalyte[selectedAnalyte] ?? summaries[0] ?? db.latestByAnalyte.LDL;
 
-  // Сводный график липидного профиля по всем датам
-  const lipidDates = ['2024-11-05', '2025-03-12', '2025-09-03', '2025-10-15', '2026-05-05'];
+  // Сводный график липидного профиля — даты собираются автоматически из всех анализов в базе
+  const lipidDates = Array.from(
+    new Set(
+      db.labResults
+        .filter((r) => r.analyte === 'CHOL' || r.analyte === 'LDL' || r.analyte === 'HDL' || r.analyte === 'TG')
+        .map((r) => r.date),
+    ),
+  ).sort();
+
+  const latestLdl = db.latestByAnalyte.LDL;
+  const latestNonHdl = db.latestByAnalyte.NON_HDL;
+  const latestApoRatio = db.latestByAnalyte.APOB_APOA1;
+  const latestAlt = db.latestByAnalyte.ALT;
+  const latestEgfr = db.latestByAnalyte.EGFR;
+  const ldlDropPct =
+    latestLdl && latestLdl.baselineValue && latestLdl.baselineValue > 0
+      ? Math.round(((latestLdl.baselineValue - latestLdl.value) / latestLdl.baselineValue) * 100)
+      : null;
+  const ldlDiffToTarget =
+    latestLdl && latestLdl.targetHigh !== null
+      ? Number((latestLdl.value - latestLdl.targetHigh).toFixed(2))
+      : null;
+
   const getLipidSeries = (code: string) =>
     lipidDates.map((d) => {
       const found = db.labResults.find((r) => r.analyte === code && r.date === d);
@@ -325,12 +353,25 @@ export default function LabsPage() {
                 Динамика липидного профиля и ответ на статинотерапию (2024–2026)
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Снижение ЛПНП на 52% (с 4.06 до 1.95 ммоль/л). Нажмите на легенду, чтобы скрыть/показать линии.
+                {latestLdl && ldlDropPct !== null
+                  ? `Снижение ЛПНП на ${ldlDropPct}% (с ${latestLdl.baselineValue} до ${latestLdl.value} ммоль/л от ${formatRuDate(latestLdl.date)}).`
+                  : 'Динамика липидов по всем датам.'}{' '}
+                Нажмите на легенду, чтобы скрыть/показать линии.
               </p>
             </div>
-            <span className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-600 dark:text-amber-300">
-              Цель ЛПНП &lt; 1.8 ммоль/л (осталось −0.15)
-            </span>
+            {ldlDiffToTarget !== null && (
+              <span
+                className={`rounded-xl border px-3 py-1 text-xs font-semibold ${
+                  ldlDiffToTarget <= 0
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    : 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+                }`}
+              >
+                {ldlDiffToTarget <= 0
+                  ? `Цель ЛПНП < ${latestLdl?.targetHigh} достигнута ✓`
+                  : `Цель ЛПНП < ${latestLdl?.targetHigh} ммоль/л (осталось −${ldlDiffToTarget})`}
+              </span>
+            )}
           </div>
 
           <div className="h-72 w-full sm:h-80">
@@ -342,24 +383,24 @@ export default function LabsPage() {
             <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950/60">
               <div className="font-bold text-slate-800 dark:text-slate-200">1. Июнь 2025: Старт терапии</div>
               <p className="mt-0.5 text-slate-500 dark:text-slate-400">
-                Назначен Розувастатин 10 мг после КТ-коронарографии (CAC 288). К 03.09.2025 ЛПНП снизился с 4.06 до
-                1.97 ммоль/л.
+                Назначен Розувастатин 10 мг, с 30.07.2025 — переход на Аторвастатин 10 мг. Исходный ЛПНП до статинов —
+                4.06 ммоль/л.
               </p>
             </div>
             <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950/60">
-              <div className="font-bold text-slate-800 dark:text-slate-200">2. Июль–Октябрь 2025: Смена статина</div>
+              <div className="font-bold text-slate-800 dark:text-slate-200">2. Осень 2025 – Весна 2026: Стабилизация</div>
               <p className="mt-0.5 text-slate-500 dark:text-slate-400">
-                Переход на Аторвастатин 10 мг + краткий перерыв перед анализом 15.10.2025 (Antėja) дали временный
-                подъём ЛПНП до 3.28 ммоль/л.
+                После колебаний (3.28 → 2.25 → 3.09) на регулярном приёме Аторвастатина 10 мг ЛПНП вышел на плато ~1.95
+                ммоль/л, индекс ApoB/ApoA1 = {latestApoRatio?.value ?? 0.58}.
               </p>
             </div>
-            <div className="rounded-xl bg-emerald-500/8 p-3 border border-emerald-500/20">
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/8 p-3">
               <div className="font-bold text-emerald-700 dark:text-emerald-300">
-                3. Май 2026: Стабильный приём (Helix)
+                3. Последний контроль ({formatRuDate(latestLdl?.date)}, {latestLdl?.lab ?? 'Meliva'})
               </div>
               <p className="mt-0.5 text-slate-600 dark:text-slate-300">
-                ЛПНП 1.95 ммоль/л, Не-ЛПВП 2.24 ммоль/л, индекс ApoB/ApoA1 = 0.58 (оптимальный баланс). АЛТ 25.5 Ед/л,
-                СКФ 106.
+                ЛПНП {latestLdl?.value ?? '—'} ммоль/л, Не-ЛПВП {latestNonHdl?.value ?? '—'} ммоль/л. Безопасность
+                терапии: АЛТ {latestAlt?.value ?? '—'} Ед/л, СКФ {latestEgfr?.value ?? '—'}.
               </p>
             </div>
           </div>

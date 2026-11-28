@@ -113,9 +113,34 @@ describe('Stage 3: парсеры, статусы показателей и св
     const parsedHelix = parseLabValuesFromText(helix);
     expect(parsedHelix).toContainEqual({ analyte: 'LIPASE', value: 36.72 });
     expect(parsedHelix).toContainEqual({ analyte: 'APOB', value: 0.72 });
+
+    const meliva = [
+      'LABORATORINIŲ TYRIMŲ PROTOKOLAS Užsakymo data: 2026-11-26 07:43',
+      'Leukocitai 6,69 3,95 - 11,21 x10^9/l Hemoglobinas 149 130 - 172 g/l Trombocitai (PLT) 268,00 118,2 - 364,5 x10^9/l',
+      'mmol/l 4,1 - 5,6 5,26 Gliukozė',
+      'mmol/l 3,5 - 5,1 4,45 Kalis mmol/l 136 - 145 141,39 Natris',
+      'μmol/l 64 - 104 65,69 Kreatininas (CREA)',
+      'ml/min/1, 73m^2 >= 90 104,30 Glomerulų filtracijos greitis (/1,73 m^2)',
+      'U/l 0 - 55 29,72 Alanino aminotransferazė (su P-5-P)',
+      'U/l 5 - 34 23,29 Aspartato aminotransferazė (su P-5-P)',
+      'μg/l <= 4 7,76 Prostatos specifinis antigenas',
+      'mmol/l 0 - 5,18 3,40 Cholesterolis mmol/l 0 - 1,7 0,72 Triacilgliceroliai',
+      'mmol/l >= 1,55 1,08 Didelio tankio lipoproteinų (DTL) cholesterolis',
+      'mmol/l < 2,6 1,99 Mažo tankio lipoproteinų (MTL) cholesterolis',
+      'mmol/l < 3,4 2,32 Nedidelio tankio lipoproteinų cholesterolis',
+      'mIU/l 0,35 - 4,94 2,24 Tirotropinas',
+      'Leukocitai 70,00 Nerasta leu/μl',
+    ].join('\n');
+    const parsedMeliva = parseLabValuesFromText(meliva);
+    expect(parsedMeliva).toContainEqual({ analyte: 'LDL', value: 1.99 });
+    expect(parsedMeliva).toContainEqual({ analyte: 'PSA', value: 7.76 });
+    expect(parsedMeliva).toContainEqual({ analyte: 'EGFR', value: 104.3 });
+    expect(parsedMeliva).toContainEqual({ analyte: 'NON_HDL', value: 2.32 });
+    expect(parsedMeliva).toContainEqual({ analyte: 'URINE_LEU', value: 70 });
+    expect(parsedMeliva).toContainEqual({ analyte: 'HGB', value: 149 });
   });
 
-  it('индексирует все 51 документ и совпадает со всеми точками из medical_database_2024_2026.json', async () => {
+  it('индексирует все документы, автопарсит новые анализы и совпадает с medical_database_2024_2026.json', async () => {
     const legacyPath = join(WORKSPACE_ROOT, 'medical_database_2024_2026.json');
     if (!existsSync(legacyPath)) {
       // Исходные конфиденциальные документы и база хранятся только локально на ПК и не попадают в GitHub CI
@@ -128,9 +153,14 @@ describe('Stage 3: парсеры, статусы показателей и св
     // Проверяем расчёт ApoB/ApoA1 = 0.58 (а не ошибочные 0.49)
     expect(db.latestByAnalyte.APOB_APOA1.value).toBe(0.58);
 
-    // Проверяем статус последнего ЛПНП 1.95 = above_target
-    expect(db.latestByAnalyte.LDL.value).toBe(1.95);
+    // Проверяем, что последний ЛПНП остаётся above_target (< 1.8) и автоматически подхватывает свежий анализ 2026-11-26
     expect(db.latestByAnalyte.LDL.status).toBe('above_target');
+    if (existsSync(join(WORKSPACE_ROOT, '05_Лабораторные_анализы', '2026-11-26_Комплексный_анализ_ОАК_Биохимия_Липиды_ПСА-7.76_ТТГ_Моча_Meliva.pdf'))) {
+      expect(db.latestByAnalyte.LDL.date).toBe('2026-11-26');
+      expect(db.latestByAnalyte.LDL.value).toBe(1.99);
+      expect(db.latestByAnalyte.PSA.date).toBe('2026-11-26');
+      expect(db.latestByAnalyte.PSA.value).toBe(7.76);
+    }
 
     // Сверяем все точки липидограммы с исходным medical_database_2024_2026.json
     const legacy = JSON.parse(

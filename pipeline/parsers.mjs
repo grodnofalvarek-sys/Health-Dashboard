@@ -64,6 +64,47 @@ function toNum(str) {
 }
 
 /**
+ * Извлекает дату забора / заказа анализа из текста PDF-бланка.
+ * @param {string} text
+ * @returns {string | null}
+ */
+export function extractLabDateFromText(text) {
+  if (!text) return null;
+  const patterns = [
+    /Ėminys paimtas:\s*(\d{4}-\d{2}-\d{2})/i,
+    /Užsakymo data:\s*(\d{4}-\d{2}-\d{2})/i,
+    /Nr\.\s*\d+,\s*data:\s*(\d{4}-\d{2}-\d{2})/i,
+    /(\d{2})\.(\d{2})\.(\d{4})\s+\d{1,2}:\d{2}\s*Дата заказа/i,
+    /Tyrimo data(?:\s+ir\s+laikas)?:\s*(\d{4}-\d{2}-\d{2})/i,
+  ];
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m) {
+      return m[3] ? `${m[3]}-${m[2]}-${m[1]}` : m[1];
+    }
+  }
+  return null;
+}
+
+/**
+ * Определяет название лаборатории по тексту бланка.
+ * @param {string} text
+ * @param {string} [fallbackClinic]
+ * @returns {string}
+ */
+export function detectLabNameFromText(text, fallbackClinic = 'Лаборатория') {
+  if (!text) return fallbackClinic;
+  if (/Meliva laboratorija|meliva\.lt/i.test(text)) return 'Meliva';
+  if (/Международная лаборатория Хеликс|HELIX/i.test(text)) return 'Helix Гродно';
+  if (/ANTĖJA|kraujotyrimai\.lt/i.test(text)) return 'Antėja';
+  if (/Kardiolita/i.test(text)) return 'Kardiolita (InMedica)';
+  if (/InMedica/i.test(text)) return 'InMedica';
+  if (/Alytaus poliklinika/i.test(text)) return 'Alytaus poliklinika';
+  if (/S\.\s*Kudirkos ligoninė/i.test(text)) return 'S. Kudirkos ligoninė';
+  return fallbackClinic;
+}
+
+/**
  * Извлекает лабораторные показатели из текста выписок e.sveikata, Meliva, InMedica/Kardiolita, Antėja, Helix.
  * @param {string} text текст документа
  * @returns {Array<{analyte: string, value: number, date?: string}>}
@@ -71,9 +112,13 @@ function toNum(str) {
 export function parseLabValuesFromText(text) {
   if (!text) return [];
   const results = [];
+  const seen = new Set();
   const add = (analyte, rawVal, date) => {
     const value = toNum(rawVal);
     if (value !== null) {
+      const key = `${analyte}|${date ?? ''}`;
+      if (seen.has(key)) return;
+      seen.add(key);
       results.push({ analyte, value, ...(date ? { date } : {}) });
     }
   };
@@ -114,18 +159,41 @@ export function parseLabValuesFromText(text) {
     add('APOB', text.match(/Аполипопротеин\s+В\s+(\d+[.,]\d+|\d+)/i)?.[1]);
   }
 
-  // 3. Формат Meliva / InMedica Kardiolita
-  if (/LABORATORINIŲ TYRIMŲ PROTOKOLAS/i.test(text)) {
-    add('CRP', text.match(/mg\/l\s*0\s*-\s*5\s*(\d+[.,]\d+)\s*C reaktyvus baltymas/i)?.[1]);
-    add('PSA', text.match(/µg\/l\s*<=\s*4\s*(\d+[.,]\d+)\s*Prostatos specifinis antigenas/i)?.[1]);
-    add('CHOL', text.match(/mmol\/l\s*0\s*-\s*5,18\s*(\d+[.,]\d+)\s*Cholesterolis/i)?.[1]);
-    add('TG', text.match(/mmol\/l\s*0\s*-\s*1,7\s*(\d+[.,]\d+)\s*Triacilgliceroliai/i)?.[1]);
-    add('HDL', text.match(/mmol\/l\s*>=\s*1,55\s*(\d+[.,]\d+)\s*Didelio tankio/i)?.[1]);
-    add('LDL', text.match(/mmol\/l\s*<\s*2,6\s*(\d+[.,]\d+)\s*Mažo tankio/i)?.[1]);
-    add('CREA', text.match(/µmol\/l\s*64\s*-\s*104\s*(\d+[.,]\d+)\s*Kreatininas/i)?.[1]);
-    add('ALT', text.match(/U\/l\s*0\s*-\s*55\s*(\d+[.,]\d+)\s*Alanino aminotransferazė/i)?.[1]);
-    add('AST', text.match(/U\/l\s*5\s*-\s*34\s*(\d+[.,]\d+)\s*Aspartato aminotransferazė/i)?.[1]);
-    add('TSH', text.match(/mIU\/l\s*0,35\s*-\s*4,94\s*(\d+[.,]\d+)\s*Tirotropinas/i)?.[1]);
+  // 3. Формат Meliva / InMedica Kardiolita (поддержка μ и µ, расширенный набор показателей)
+  if (/LABORATORINIŲ TYRIMŲ PROTOKOLAS|IŠANKSTINIAI\s*\(PRELIMINARŪS\)\s*LABORATORINIŲ TYRIMŲ/i.test(text)) {
+    const refRange = '(?:\\d+[.,]?\\d*\\s*-\\s*\\d+[.,]?\\d*|[<>]=?\\s*\\d+[.,]?\\d*)';
+
+    // ОАК (BKT, BKV): порядок "Название Значение Референс Ед."
+    add('WBC', text.match(/Leukocitai\s+(\d+[.,]\d+|\d+)\s+\d+[.,]?\d*\s*-\s*\d+[.,]?\d*\s*x10\^9\/l/i)?.[1]);
+    add('HGB', text.match(/Hemoglobinas\s+(\d+[.,]\d+|\d+)\s+\d+[.,]?\d*\s*-\s*\d+[.,]?\d*\s*g\/l/i)?.[1]);
+    add('PLT', text.match(/Trombocitai\s*\(PLT\)\s+(\d+[.,]\d+|\d+)\s+\d+[.,]?\d*\s*-\s*\d+[.,]?\d*\s*x10\^9\/l/i)?.[1]);
+
+    // Биохимия / гормоны / липиды / ПСА: порядок "Ед. Референс Значение Название"
+    add('GLU', text.match(new RegExp(`mmol\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Gliukozė`, 'i'))?.[1]);
+    add('K', text.match(new RegExp(`mmol\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Kalis`, 'i'))?.[1]);
+    add('NA', text.match(new RegExp(`mmol\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Natris`, 'i'))?.[1]);
+    add('MG', text.match(new RegExp(`mmol\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Magnis`, 'i'))?.[1]);
+    add('CREA', text.match(new RegExp(`[μµu]mol\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Kreatininas`, 'i'))?.[1]);
+    add('EGFR', text.match(/ml\/min\/1,\s*73m\^2\s*>=\s*\d+\s+(\d+[.,]\d+|\d+)\s+Glomerulų filtracijos greitis/i)?.[1]);
+    add('URIC_ACID', text.match(new RegExp(`[μµu]mol\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Šlapimo rūgštis`, 'i'))?.[1]);
+    add('ALT', text.match(new RegExp(`U\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Alanino aminotransferazė`, 'i'))?.[1]);
+    add('AST', text.match(new RegExp(`U\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Aspartato aminotransferazė`, 'i'))?.[1]);
+    add('GGT', text.match(new RegExp(`U\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Gama[- ]?glutamiltransferazė`, 'i'))?.[1]);
+    add('ALP', text.match(new RegExp(`U\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Šarminė fosfatazė`, 'i'))?.[1]);
+    add('BILIRUBIN', text.match(new RegExp(`[μµu]mol\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Bilirubinas`, 'i'))?.[1]);
+    add('CRP', text.match(new RegExp(`mg\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+C reaktyv`, 'i'))?.[1]);
+    add('PSA', text.match(new RegExp(`[μµu]g\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Prostatos specifinis antigenas`, 'i'))?.[1]);
+    add('CHOL', text.match(new RegExp(`mmol\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Cholesterolis`, 'i'))?.[1]);
+    add('TG', text.match(new RegExp(`mmol\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Triacilgliceroliai`, 'i'))?.[1]);
+    add('HDL', text.match(new RegExp(`mmol\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Didelio tankio`, 'i'))?.[1]);
+    add('LDL', text.match(new RegExp(`mmol\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Mažo tankio`, 'i'))?.[1]);
+    add('NON_HDL', text.match(new RegExp(`mmol\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Nedidelio tankio`, 'i'))?.[1]);
+    add('TSH', text.match(new RegExp(`mIU\\/l\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Tirotropinas`, 'i'))?.[1]);
+    add('HBA1C', text.match(new RegExp(`%\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+Glikozilintas hemoglobinas`, 'i'))?.[1]);
+    add('VITD', text.match(new RegExp(`(?:[μµu]g\\/l|ng\\/ml|nmol\\/l)\\s+${refRange}\\s+(\\d+[.,]\\d+|\\d+)\\s+(?:25-OH\\s*)?Vitaminas D`, 'i'))?.[1]);
+
+    // ОАМ (BŠT): лейкоциты мочи (только числовое значение; "Nerasta" пропускается)
+    add('URINE_LEU', text.match(/Leukocitai\s+(\d+[.,]\d+|\d+)\s+(?:Nerasta|\d+[.,]?\d*\s*-\s*\d+[.,]?\d*)\s*leu\/[μµu]l/i)?.[1]);
   }
 
   return results;

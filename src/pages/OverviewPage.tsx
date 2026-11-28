@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowDownRight,
   ArrowRight,
+  ArrowUpRight,
   CheckCircle2,
   FileText,
   HeartPulse,
@@ -162,10 +163,16 @@ export default function OverviewPage() {
             <div className="space-y-0.5 text-xs">
               <div className="flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
                 <ArrowDownRight size={15} />
-                −52% от пика 4.06 ммоль/л
+                −
+                {ldl && ldl.baselineValue
+                  ? Math.round(((ldl.baselineValue - ldl.value) / ldl.baselineValue) * 100)
+                  : 51}
+                % от пика {ldl?.baselineValue ?? 4.06} ммоль/л
               </div>
               <div className="text-slate-500 dark:text-slate-400">
-                До цели: −0.15 ммоль/л ({formatRuDate(ldl?.date)})
+                {ldl && ldl.targetHigh !== null && ldl.value > ldl.targetHigh
+                  ? `До цели: −${Number((ldl.value - ldl.targetHigh).toFixed(2))} ммоль/л (${formatRuDate(ldl.date)})`
+                  : `Цель достигнута ✓ (${formatRuDate(ldl?.date)})`}
               </div>
             </div>
             {ldl && (
@@ -300,12 +307,24 @@ export default function OverviewPage() {
 
           <div className="my-3 flex items-center justify-between">
             <div className="space-y-0.5 text-xs">
-              <div className="flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
-                <ArrowDownRight size={15} />
-                Снижение с 7.015 → 6.62 мкг/л
-              </div>
+              {(() => {
+                const prevPsa = psa && psa.history.length >= 2 ? psa.history[psa.history.length - 2] : null;
+                const isUp = prevPsa && psa ? psa.value > prevPsa.value : false;
+                return (
+                  <div
+                    className={`flex items-center gap-1 font-semibold ${
+                      isUp ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'
+                    }`}
+                  >
+                    {isUp ? <ArrowUpRight size={15} /> : <ArrowDownRight size={15} />}
+                    {prevPsa && psa
+                      ? `${isUp ? 'Рост' : 'Снижение'} ${prevPsa.value} → ${psa.value} мкг/л (${formatRuDate(psa.date)})`
+                      : `Значение от ${formatRuDate(psa?.date)}`}
+                  </div>
+                );
+              })()}
               <div className="text-slate-500 dark:text-slate-400">
-                ДГПЖ ({db.patient.anthropometry.prostateVolumeMl} мл), очагов PI-RADS ≥ 3 нет
+                ДГПЖ ({db.patient.anthropometry.prostateVolumeMl} мл), мпМРТ PI-RADS 2
               </div>
             </div>
             {psa && <MiniSparkline points={psa.history.map((h) => h.value)} color="#3b82f6" targetLine={4.0} />}
@@ -354,8 +373,8 @@ export default function OverviewPage() {
           </div>
 
           <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs dark:border-slate-800">
-            <span className="text-slate-400">Контроль от 05.05.2026</span>
-            <Link to="/labs?group=renal" className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
+            <span className="text-slate-400">Контроль от {formatRuDate(alt?.date ?? egfr?.date)}</span>
+            <Link to="/labs?group=renal_liver" className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
               Печень и почки →
             </Link>
           </div>
