@@ -201,14 +201,28 @@ export default function LabsPage() {
     ],
   };
 
+  const lipidShortLabels = ['ОХС', 'ЛПНП', 'ЛПВП', 'ТГ'];
   const lipidChartOptions: ChartOptions<'line'> = {
     responsive: true,
     maintainAspectRatio: false,
-    interaction: { mode: 'index', intersect: false },
+    interaction: { mode: 'nearest', intersect: true },
     plugins: {
       legend: {
         position: 'top',
         labels: { boxWidth: 12, usePointStyle: true, font: { size: 11 } },
+      },
+      tooltip: {
+        padding: 8,
+        displayColors: true,
+        boxPadding: 4,
+        titleFont: { size: 11, weight: 'bold' },
+        bodyFont: { size: 11 },
+        callbacks: {
+          label: (ctx) => {
+            const short = lipidShortLabels[ctx.datasetIndex] ?? ctx.dataset.label ?? '';
+            return ` ${short}: ${ctx.parsed.y} ммоль/л`;
+          },
+        },
       },
       annotation: {
         annotations: {
@@ -222,7 +236,7 @@ export default function LabsPage() {
             label: {
               display: true,
               content: 'Цель ЛПНП < 1.8 ммоль/л (SCORE2 11%)',
-              position: 'end',
+              position: 'start',
               backgroundColor: 'rgba(239, 68, 68, 0.88)',
               color: '#fff',
               font: { size: 10, weight: 'bold' },
@@ -288,7 +302,7 @@ export default function LabsPage() {
       label: {
         display: true,
         content: `Клиническая цель < ${activeItem.targetHigh}`,
-        position: 'end',
+        position: 'start',
         backgroundColor: 'rgba(239, 68, 68, 0.88)',
         color: '#fff',
         font: { size: 10 },
@@ -299,8 +313,18 @@ export default function LabsPage() {
   const singleChartOptions: ChartOptions<'line'> = {
     responsive: true,
     maintainAspectRatio: false,
+    interaction: { mode: 'nearest', intersect: true },
     plugins: {
       legend: { display: false },
+      tooltip: {
+        padding: 8,
+        displayColors: false,
+        titleFont: { size: 11, weight: 'bold' },
+        bodyFont: { size: 11 },
+        callbacks: {
+          label: (ctx) => `${activeItem?.shortName ?? ''}: ${ctx.parsed.y} ${activeItem?.unit ?? ''}`.trim(),
+        },
+      },
       annotation: { annotations: singleAnnotations },
     },
   };
