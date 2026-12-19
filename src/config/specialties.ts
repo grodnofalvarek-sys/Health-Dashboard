@@ -73,6 +73,16 @@ export const SPECIALTIES: Specialty[] = [
     bgSoft: 'bg-teal-500/12 text-teal-600 dark:text-teal-400 border-teal-500/25',
     textClass: 'text-teal-600 dark:text-teal-400',
   },
+  {
+    id: 'neuro',
+    folder: '07_Неврология',
+    label: 'Неврология',
+    shortLabel: 'Неврология',
+    color: 'var(--color-neuro)',
+    hex: '#8b5cf6',
+    bgSoft: 'bg-violet-500/12 text-violet-600 dark:text-violet-400 border-violet-500/25',
+    textClass: 'text-violet-600 dark:text-violet-400',
+  },
 ];
 
 const SPECIALTY_MAP: Record<SpecialtyId, Specialty> = Object.fromEntries(

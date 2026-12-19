@@ -10,6 +10,7 @@ export const FOLDERS = {
   ortho: '04_Ортопедия_и_Травматология',
   lab: '05_Лабораторные_анализы',
   prev: '06_Профилактика_Реабилитация_Разное',
+  neuro: '07_Неврология',
 };
 
 const FOLDER_TO_SPECIALTY = Object.fromEntries(
@@ -33,6 +34,7 @@ const KNOWN_CLINICS = [
   { match: /Гродно_УК/i, label: 'Гродненская УК' },
   { match: /Друскининкай/i, label: 'Друскининкай' },
   { match: /Каунас/i, label: 'Каунасская поликлиника' },
+  { match: /Алитус_Кудиркос|Кудиркос/i, label: 'Б-ца С. Кудиркос (Алитус)' },
   { match: /Алитус/i, label: 'Алитус' },
 ];
 
@@ -46,6 +48,7 @@ const DOC_TYPE_RULES = [
   { match: /^ЭКГ_/i, docType: 'ЭКГ' },
   { match: /^Холтер_/i, docType: 'Холтер' },
   { match: /^ВЭМ_|^Тредмил_/i, docType: 'Нагрузочный тест' },
+  { match: /^Ответ_на_направление|E027-ats/i, docType: 'Ответ на направление' },
   { match: /^Направление_/i, docType: 'Направление' },
   { match: /^Рецепт_/i, docType: 'Рецепт' },
   { match: /^Вакцинация_/i, docType: 'Вакцинация' },
@@ -68,7 +71,7 @@ export function extractMarkersFromName(stem) {
     { re: /SCORE2/i, label: () => 'SCORE2' },
     { re: /Доза[-_]?(\d+)/i, label: (m) => `Доза ${m[1]}` },
     { re: /УЗДГ/i, label: () => 'УЗДГ вен' },
-    { re: /\b([A-Z]\d{2}\.\d)\b/, label: (m) => m[1] },
+    { re: /\b([A-Z]\d{2}\.\d+)\b/, label: (m) => m[1] },
   ];
   for (const p of patterns) {
     const m = stem.match(p.re);
@@ -233,24 +236,54 @@ export function classifyDocumentByText(text, originalFileName = 'document.pdf') 
   let slug = 'Документ_Описание';
   let confidence = 'medium';
 
+  const isReplyE027Ats =
+    /E027-ATS\.\s*ATSAKYMAS Į SIUNTIMĄ/i.test(norm) || /E027-ats/i.test(originalFileName);
+
   const isReferralE027 =
-    /E027\.\s*MEDICINOS DOKUMENTŲ IŠRAŠAS\s*\/\s*SIUNTIMAS|Siuntimo konsultuoti,\s*tirti ir gydyti skyrimas/i.test(
+    !isReplyE027Ats &&
+    (/E027\.\s*MEDICINOS DOKUMENTŲ IŠRAŠAS\s*\/\s*SIUNTIMAS|Siuntimo konsultuoti,\s*tirti ir gydyti skyrimas/i.test(
       norm,
-    ) || /Siuntimas/i.test(originalFileName);
+    ) ||
+      /Siuntimas/i.test(originalFileName));
 
   const isConsultationE025 =
     /E025\.\s*AMBULATORINIO APSILANKYMO APRAŠYMAS/i.test(norm) || /E025/i.test(originalFileName);
 
-  // А) Сначала проверяем форму E027 (Направление / Siuntimas) — смотрим, К КОМУ направляют!
-  if (isReferralE027) {
+  // А) Ответ на направление E027-ATS
+  if (isReplyE027Ats) {
+    const authorBlock = norm.match(/Dokumentą pateikė:\s*([^\n]+)/i)?.[1] ?? norm;
+    if (/neurologas/i.test(authorBlock)) {
+      specialty = 'neuro';
+      slug = /Radikulopatij/i.test(norm)
+        ? 'Ответ_на_направление_Невролог_Радикулопатия_E027-ats'
+        : 'Ответ_на_направление_Невролог_E027-ats';
+      confidence = 'high';
+    } else if (/urologas/i.test(authorBlock)) {
+      specialty = 'uro';
+      slug = 'Ответ_на_направление_Уролог_E027-ats';
+      confidence = 'high';
+    } else {
+      specialty = 'prev';
+      slug = 'Ответ_на_направление_E027-ats';
+      confidence = 'medium';
+    }
+  }
+  // Б) Форма E027 (Направление / Siuntimas) — смотрим, К КОМУ направляют!
+  else if (isReferralE027) {
     const targetBlock =
       norm.match(/Siuntimo konsultuoti,\s*tirti ir gydyti skyrimas,\s*([^\n]+)/i)?.[1] ??
       norm.slice(0, 600);
     const diagCode = norm.match(/Diagnozė:[\s\S]{0,120}?\b([A-Z]\d{2}(?:\.\d+)?)\b/i)?.[1] ?? '';
 
     if (/Gydytojas neurologas|neurolog/i.test(targetBlock)) {
-      specialty = 'ortho';
+      specialty = 'neuro';
       slug = `Направление_Невролог${diagCode ? `_${diagCode}` : ''}`;
+      confidence = 'high';
+    } else if (/Fizinės medicinos ir reabilitacijos|FMR/i.test(targetBlock)) {
+      specialty = /Radikulopatij|M54/i.test(norm) ? 'neuro' : 'prev';
+      slug = /Radikulopatij|M54/i.test(norm)
+        ? 'Направление_ФМР_Физиотерапия_Радикулопатия_E027'
+        : 'Направление_ФМР_Физиотерапия_E027';
       confidence = 'high';
     } else if (/kraujagyslių chirurgas/i.test(targetBlock)) {
       specialty = 'cardio';
@@ -273,8 +306,16 @@ export function classifyDocumentByText(text, originalFileName = 'document.pdf') 
       slug = `Направление_Гастроэнтеролог${diagCode ? `_${diagCode}` : ''}`;
       confidence = 'high';
     } else if (/radiologas|rentgen/i.test(targetBlock)) {
-      specialty = 'ortho';
-      slug = 'Направление_Рентген_Таз_и_колено';
+      if (/juosmens srities MRT|stuburo.*MRT/i.test(targetBlock)) {
+        specialty = 'neuro';
+        slug = 'Направление_МРТ_поясничного_отдела_позвоночника_E027';
+      } else if (/Prostatos MRT/i.test(targetBlock)) {
+        specialty = 'uro';
+        slug = 'Направление_МРТ_простаты_Уролог';
+      } else {
+        specialty = 'ortho';
+        slug = 'Направление_Рентген_Таз_и_колено';
+      }
       confidence = 'high';
     } else {
       specialty = 'prev';
@@ -282,8 +323,12 @@ export function classifyDocumentByText(text, originalFileName = 'document.pdf') 
       confidence = 'medium';
     }
   }
-  // Б) Протоколы радиологии / инструментальных исследований (форма 049/a и др.)
-  else if (/Klubo\s*\(Kairio\)\s*magnetinio rezonanso tomografija|Dubens magnetinis rezonansas/i.test(norm)) {
+  // В) Протоколы радиологии / инструментальных исследований (форма 049/a и др.)
+  else if (/Krūtinės ląstos organų.*rentgenograma|Krūtinės ląstos rentgenografija/i.test(norm)) {
+    specialty = 'prev';
+    slug = /nematyti/i.test(norm) ? 'Рентген_ОГК_Две_проекции_Без_патологии' : 'Рентген_ОГК_Описание';
+    confidence = 'high';
+  } else if (/Klubo\s*\(Kairio\)\s*magnetinio rezonanso tomografija|Dubens magnetinis rezonansas/i.test(norm)) {
     specialty = 'ortho';
     slug = 'МРТ_Левый_тазобедренный_сустав_Описание';
     confidence = 'high';
@@ -342,8 +387,10 @@ export function classifyDocumentByText(text, originalFileName = 'document.pdf') 
         : 'Ортопед_Консультация_Трохантерит';
       confidence = 'high';
     } else if (/neurologas/i.test(authorBlock)) {
-      specialty = 'ortho';
-      slug = 'Невролог_Консультация';
+      specialty = 'neuro';
+      slug = /Radikulopatij|M54/i.test(norm)
+        ? 'Консультация_Невролог_Радикулопатия_E025'
+        : 'Невролог_Консультация';
       confidence = 'high';
     } else if (/kardiologas/i.test(authorBlock)) {
       specialty = 'cardio';

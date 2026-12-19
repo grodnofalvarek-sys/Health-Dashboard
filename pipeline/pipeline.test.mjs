@@ -53,9 +53,31 @@ describe('Stage 2: классификация и переименование д
 
     const nRes = classifyDocumentByText(neuroReferralE027, 'Siuntimas konsultacijai, tyrimams, gydymui. E027.pdf');
     expect(nRes.date).toBe('2026-11-10');
-    expect(nRes.specialty).toBe('ortho');
-    expect(nRes.proposedFolder).toBe('04_Ортопедия_и_Травматология');
+    expect(nRes.specialty).toBe('neuro');
+    expect(nRes.proposedFolder).toBe('07_Неврология');
     expect(nRes.proposedName).toBe('2026-11-10_Направление_Невролог_G57.8_Друскининкай.pdf');
+
+    const neuroReplyE027Ats = [
+      'Viešoji įstaiga Alytaus apskrities S. Kudirkos ligoninė',
+      'E027-ATS. ATSAKYMAS Į SIUNTIMĄ Atvykimo duomenys: 2026-12-14 07:47',
+      '4.5. Diagnozės: M54.16 Radikulopatija, juosmens sritis',
+      'Dokumentą pateikė: Gydytojas neurologas Julius Rimša',
+    ].join('\n');
+    const atsRes = classifyDocumentByText(neuroReplyE027Ats, 'E027-ats.pdf');
+    expect(atsRes.specialty).toBe('neuro');
+    expect(atsRes.proposedFolder).toBe('07_Неврология');
+    expect(atsRes.proposedName).toBe('2026-12-14_Ответ_на_направление_Невролог_Радикулопатия_E027-ats_Алитус.pdf');
+
+    const chestXray = [
+      'UAB „Affidea Lietuva“ Vilties g. 3, Alytus',
+      'Tyrimo data: 2026-12-03',
+      'Tyrimo pavadinimas: Krūtinės ląstos organų dviejų krypčių rentgenograma',
+      'Išvada: Plaučiuose židininių, infiltracinių pakitimų nematyti.',
+    ].join('\n');
+    const cxrRes = classifyDocumentByText(chestXray, 'cxr.pdf');
+    expect(cxrRes.specialty).toBe('prev');
+    expect(cxrRes.proposedFolder).toBe('06_Профилактика_Реабилитация_Разное');
+    expect(cxrRes.proposedName).toBe('2026-12-03_Рентген_ОГК_Две_проекции_Без_патологии_Affidea_Алитус.pdf');
   });
 
   it('извлекает метаданные и маркеры из стандартных имён файлов', () => {

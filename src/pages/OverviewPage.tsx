@@ -380,44 +380,39 @@ export default function OverviewPage() {
           </div>
         </div>
 
-        {/* 6. Ортопедия, сосуды и неврология (Октябрь–Ноябрь 2026) */}
+        {/* 6. Неврология и левая нога (Октябрь–Декабрь 2026) */}
         <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-start justify-between gap-2">
             <div>
               <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Диагностика левой ноги (10–11.2026)
+                Неврология / боль в левой ноге
               </span>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-lg font-bold text-slate-900 dark:text-white">
-                  МРТ ТБС и УЗДГ вен — норма
+                  Радикулопатия M54.16
                 </span>
               </div>
             </div>
-            <span className="rounded-lg border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-              10.11.2026 ✓
+            <span className="rounded-lg border border-violet-500/30 bg-violet-500/12 px-2.5 py-1 text-[11px] font-semibold text-violet-600 dark:text-violet-400">
+              14.12.2026
             </span>
           </div>
 
           <p className="my-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            МРТ левого ТБС (23.10) и УЗДГ вен у сосудистого хирурга (10.11, UAB IDEMUS) без патологии. Ортопедом выдано{' '}
-            <strong className="text-slate-900 dark:text-white">направление к неврологу (G57.8)</strong> и рекомендован
-            реабилитолог.
+            Невролог подтвердил люмбальную радикулопатию слева (симптом Ласега +). Активные направления:{' '}
+            <strong className="text-amber-700 dark:text-amber-300">ФМР до 12.02.2027</strong> и{' '}
+            <strong className="text-slate-900 dark:text-white">МРТ поясницы до 12.06.2027</strong>.
           </p>
 
           <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() =>
-                openDocumentViewer(
-                  '04_Ортопедия_и_Травматология/2026-10-23_МРТ_Левый_тазобедренный_сустав_Описание_Affidea_Алитус.pdf',
-                )
-              }
-              className="font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+            <Link
+              to="/specialties?tab=neuro"
+              className="font-semibold text-violet-600 hover:underline dark:text-violet-400"
             >
-              Открыть МРТ ТБС →
-            </button>
+              Раздел «Неврология» →
+            </Link>
             <Link to="/visit" className="font-semibold text-slate-700 hover:underline dark:text-slate-200">
-              Памятка неврологу →
+              Памятка врачу →
             </Link>
           </div>
         </div>

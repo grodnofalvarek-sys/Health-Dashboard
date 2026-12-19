@@ -1,4 +1,4 @@
-export type SpecialtyId = 'cardio' | 'uro' | 'gastro' | 'ortho' | 'lab' | 'prev';
+export type SpecialtyId = 'cardio' | 'uro' | 'gastro' | 'ortho' | 'lab' | 'prev' | 'neuro';
 export type LabStatus = 'normal' | 'above_target' | 'high' | 'low';
 
 export interface Diagnosis {

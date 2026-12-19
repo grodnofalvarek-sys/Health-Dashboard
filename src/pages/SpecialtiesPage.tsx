@@ -17,7 +17,7 @@ export default function SpecialtiesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (searchParams.get('tab') as SpecialtyId) || 'cardio';
   const [activeTab, setActiveTab] = useState<SpecialtyId>(
-    ['cardio', 'uro', 'gastro', 'ortho', 'prev'].includes(initialTab) ? initialTab : 'cardio',
+    ['cardio', 'uro', 'gastro', 'ortho', 'prev', 'neuro'].includes(initialTab) ? initialTab : 'cardio',
   );
 
   if (!db) return null;
@@ -399,6 +399,44 @@ export default function SpecialtiesPage() {
                 </li>
               </ul>
             </div>
+
+            <div className="rounded-3xl border border-blue-500/30 bg-blue-500/6 p-5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Осмотр уролога (16.12.2026) и направление на МРТ
+                </h3>
+                <span className="rounded-lg border border-blue-500/30 bg-blue-500/12 px-2 py-0.5 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                  До 14.06.2027
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                Врач А. Алишаускас (б-ца С. Кудиркос): жалоб нет, при DRT простата эластичная, без узлов, обострения
+                простатита нет. Продолжать <strong>Тамсулозин 0.4 мг</strong>. С учётом роста ПСА до{' '}
+                <strong>7.76 мкг/л</strong> выдано направление E027 на повторную <strong>МРТ простаты</strong>.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openDocumentViewer('02_Урология/2026-12-16_Уролог_Консультация_Алишаускас_Алитус.pdf')
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-500/15 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-500/25 dark:text-blue-300"
+                >
+                  <FileText size={13} />
+                  Протокол 16.12.2026
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openDocumentViewer('02_Урология/2026-12-16_Направление_МРТ_простаты_Уролог_Алитус.pdf')
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-blue-500/30 bg-white px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:bg-slate-900 dark:text-blue-300"
+                >
+                  <FileText size={13} />
+                  Направление на МРТ
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -528,10 +566,10 @@ export default function SpecialtiesPage() {
                   done: true,
                 },
                 {
-                  date: 'Следующий шаг',
-                  title: '6. Невролог (G57.8) и Реабилитолог',
-                  desc: 'Выдано направление E027 к неврологу (подозрение на мононевропатию левой ноги G57.8, боль от ягодицы по fascia lata до колена + ночные судороги).',
-                  done: false,
+                  date: '14.12.2026',
+                  title: '6. Невролог: M54.16 ✓',
+                  desc: 'Б-ца С. Кудиркос (Ю. Римша): подтверждена люмбальная радикулопатия слева (симптом Ласега +). Выданы направления на ФМР и МРТ поясницы — подробнее во вкладке «Неврология».',
+                  done: true,
                 },
               ].map((step) => (
                 <div
@@ -591,8 +629,9 @@ export default function SpecialtiesPage() {
                 антитела Anti-HCV — <strong>отрицательный</strong>.
               </li>
               <li className="rounded-xl bg-slate-50 p-3 dark:bg-slate-950/60">
-                <strong className="text-slate-900 dark:text-white">Рентгенография ОГК (10.01.2025):</strong> лёгкие без
-                очаговых и инфильтративных изменений.
+                <strong className="text-slate-900 dark:text-white">Рентгенография ОГК (03.12.2026, Affidea и 10.01.2025):</strong>{' '}
+                в 2 проекциях — лёгкие без очаговых и инфильтративных изменений, сердце и аорта без особенностей{' '}
+                <em>(плановая КТ лёгких в марте 2027 остаётся в силе)</em>.
               </li>
             </ul>
           </div>
@@ -619,6 +658,117 @@ export default function SpecialtiesPage() {
               <FileText size={14} />
               Открыть санаторную выписку
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── 6. НЕВРОЛОГИЯ ── */}
+      {activeTab === 'neuro' && (
+        <div className="grid gap-5 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-7">
+            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Люмбальная радикулопатия слева (M54.16) • Осмотр 14.12.2026
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Больница С. Кудиркос (Алитус), невролог Юлиус Римша • Лёгкая степень, остеохондроз позвоночника
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openDocumentViewer(
+                      '07_Неврология/2026-12-14_Консультация_Невролог_Радикулопатия_E025_Алитус_Кудиркос.pdf',
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500/12 px-3 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-500/20 dark:text-violet-300"
+                >
+                  <FileText size={14} />
+                  Протокол E025
+                </button>
+              </div>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-2xl bg-violet-500/8 p-3.5 text-xs border border-violet-500/20">
+                  <div className="font-semibold text-violet-700 dark:text-violet-300">Диагноз подтверждён</div>
+                  <div className="mt-1 text-lg font-bold text-slate-900 dark:text-white">M54.16</div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                    Симптом Ласега (+), болезненность паравертебральных точек поясницы
+                  </div>
+                </div>
+                <div className="rounded-2xl bg-slate-50 p-3.5 text-xs dark:bg-slate-950/60">
+                  <div className="text-slate-400">Неврологический статус</div>
+                  <div className="mt-1 text-base font-bold text-emerald-600 dark:text-emerald-400">Без дефицита</div>
+                  <div className="text-[11px] text-slate-500">Чувствительность не нарушена, рефлексы симметричны</div>
+                </div>
+                <div className="rounded-2xl bg-slate-50 p-3.5 text-xs dark:bg-slate-950/60">
+                  <div className="text-slate-400">Исключено ранее</div>
+                  <div className="mt-1 text-base font-bold text-slate-900 dark:text-white">ТБС и вены ✓</div>
+                  <div className="text-[11px] text-slate-500">МРТ ТБС (23.10) и УЗДГ вен (10.11) — без патологии</div>
+                </div>
+              </div>
+
+              <div className="mt-4 rounded-2xl border border-amber-500/30 bg-amber-500/8 p-3.5 text-xs text-slate-700 dark:text-slate-300">
+                <strong className="text-amber-800 dark:text-amber-300">Рекомендации из протокола от 14.12.2026:</strong>{' '}
+                физиотерапия, МРТ поясничного отдела с повторной явкой; медикаментозно упоминались Диклофенак и
+                Нейрорубин <em>(не включены в список постоянной терапии; при обсуждении НПВС важно учитывать Аспирин 100
+                мг и положительный тест iFOB от 26.11.2026)</em>.
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4 lg:col-span-5">
+            <div className="rounded-3xl border border-amber-500/35 bg-amber-500/8 p-5 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">1. Врач ФМР / Физиотерапия</h3>
+                <span className="rounded-lg bg-amber-500/20 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                  Срок до 12.02.2027!
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
+                Направление E027 от 14.12.2026 к врачу физической медицины и реабилитации имеет короткий срок действия (60
+                дней).
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  openDocumentViewer(
+                    '07_Неврология/2026-12-14_Направление_ФМР_Физиотерапия_Радикулопатия_E027_Алитус_Кудиркос.pdf',
+                  )
+                }
+                className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-500/30 dark:text-amber-200"
+              >
+                <FileText size={13} />
+                Открыть направление ФМР
+              </button>
+            </div>
+
+            <div className="rounded-3xl border border-violet-500/30 bg-violet-500/6 p-5 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">2. МРТ поясничного отдела</h3>
+                <span className="rounded-lg bg-violet-500/15 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">
+                  До 12.06.2027
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
+                Направление E027 на МРТ поясничного отдела позвоночника (Stuburo juosmens srities MRT). После получения
+                описания — повторная явка к неврологу.
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  openDocumentViewer(
+                    '07_Неврология/2026-12-14_Направление_МРТ_поясничного_отдела_позвоночника_E027_Алитус_Кудиркос.pdf',
+                  )
+                }
+                className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-500/25 dark:text-violet-300"
+              >
+                <FileText size={13} />
+                Открыть направление на МРТ
+              </button>
+            </div>
           </div>
         </div>
       )}
